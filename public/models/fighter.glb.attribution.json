@@ -1,0 +1,29 @@
+{
+  "uid": "f346fbd5280c40348c269f167c797220",
+  "name": "Animated Female Fighter 3D Model \u2013 Rigged & Game",
+  "author": "Maryapro",
+  "authorUrl": "https://sketchfab.com/Marya1th",
+  "license": "CC Attribution",
+  "licenseUrl": null,
+  "modelUrl": "https://sketchfab.com/3d-models/none-f346fbd5280c40348c269f167c797220",
+  "thumbnailUrl": "https://media.sketchfab.com/models/f346fbd5280c40348c269f167c797220/thumbnails/9c16469d2bd741f593546d8a93ae5077/1274cdd09d3c48be9873330c6cf3e33b.jpeg",
+  "glbBytes": 7634964,
+  "faceCount": 31758,
+  "vertexCount": 20237,
+  "textureCount": 15,
+  "textureMaxResolution": 2048,
+  "animationCount": 1,
+  "animations": [
+    {
+      "uid": "0d9c8c0140b841a88865f40e040900af",
+      "name": "mixamo.com",
+      "url": "https://media.sketchfab.com/models/f346fbd5280c40348c269f167c797220/e065b6c3d0ec4b75b5b48df703f8bc1f/animations/0d9c8c0140b841a88865f40e040900af.bin.gz",
+      "size": 419912,
+      "duration": 4.667,
+      "isLoop": false,
+      "isEnabled": true,
+      "createdAt": "2025-05-13T10:43:55.072012",
+      "updatedAt": "2025-08-19T23:40:23.149920"
+    }
+  ]
+}

@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<title>CRIMSON LOTUS — A Beat 'Em Up</title>
+<meta name="description" content="Crimson Lotus: a real-time 3D night-market beat 'em up starring Mai Shiranui. Five waves, fluid combat, one street." />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2309090d'/%3E%3Cpath d='M32 10c8 7 12 14 12 22 0 9-6 16-12 22-6-6-12-13-12-22 0-8 4-15 12-22z' fill='%23e11d48'/%3E%3Cpath d='M32 22c4 4 6 8 6 12 0 5-3 9-6 12-3-3-6-7-6-12 0-4 2-8 6-12z' fill='%23f5c04a'/%3E%3C/svg%3E" />
+<link rel="stylesheet" href="./src/style.css" />
+</head>
+<body>
+<div id="app">
+  <canvas id="scene" aria-label="Crimson Lotus game view"></canvas>
+  <div class="grade"></div>
+  <div class="grain"></div>
+  <div id="vignette" class="vignette"></div>
+  <div id="hit-flash" class="hit-flash"></div>
+  <div id="slowmo" class="slowmo"></div>
+
+  <!-- HUD -->
+  <div id="hud" class="hud is-hidden" aria-live="polite">
+    <div class="hud-top">
+      <div class="player-card">
+        <div class="portrait"><span>舞</span><i></i></div>
+        <div class="vitals">
+          <div class="name-row">
+            <span class="fighter-name">MAI SHIRANUI</span>
+            <span class="fighter-style">SHIRANUI-RYU</span>
+          </div>
+          <div class="health-shell">
+            <div id="health-fill" class="health-fill"></div>
+            <div id="health-lag" class="health-lag"></div>
+            <div class="health-sheen"></div>
+            <div class="health-ticks"></div>
+          </div>
+          <div class="meter-row">
+            <span class="meter-label">SP</span>
+            <div class="meter-shell"><div id="meter-fill" class="meter-fill"></div><div class="meter-glow"></div></div>
+            <span id="meter-text" class="meter-text">0%</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="wave-card">
+        <div class="wave-kicker">NIGHT MARKET</div>
+        <div id="wave-label" class="wave-label">WAVE 01</div>
+        <div id="enemies-left" class="enemies-left">3 HOSTILES</div>
+      </div>
+
+      <div class="score-card">
+        <div class="score-label">SCORE</div>
+        <div id="score" class="score-value">000000</div>
+        <div class="high-row">BEST <span id="highscore">000000</span></div>
+      </div>
+    </div>
+
+    <div id="combo" class="combo">
+      <div id="combo-count" class="combo-count">0</div>
+      <div class="combo-meta"><span id="combo-label">HITS</span><span id="combo-mult">×1.0</span></div>
+    </div>
+
+    <div id="boss-bar" class="boss-bar is-hidden">
+      <div class="boss-top"><span id="boss-name">SHADOW EMPRESS</span><span id="boss-pct">100%</span></div>
+      <div class="boss-track"><div id="boss-fill" class="boss-fill"></div></div>
+    </div>
+
+    <div class="hud-bottom">
+      <div class="hint-bar">
+        <span><b>WASD</b> MOVE</span><span><b>J</b> LIGHT</span><span><b>K</b> HEAVY</span><span><b>SPACE</b> DODGE</span><span><b>Q</b> SPECIAL</span><span><b>SHIFT</b> RUN</span>
+      </div>
+      <div class="special-card">
+        <div class="special-top"><span>SHIRANUI FLAME</span><span id="special-ready" class="special-ready">CHARGING</span></div>
+        <div class="special-pips" id="special-pips"></div>
+      </div>
+    </div>
+
+    <div class="hud-buttons">
+      <button id="btn-pause" class="icon-btn" aria-label="Pause"><span></span><span></span></button>
+      <button id="btn-mute" class="icon-btn sound-on" aria-label="Toggle sound">♪</button>
+    </div>
+  </div>
+
+  <!-- Wave / announcement banner -->
+  <div id="banner" class="banner">
+    <div class="banner-line"></div>
+    <div id="banner-kicker" class="banner-kicker">WAVE</div>
+    <div id="banner-title" class="banner-title">01</div>
+    <div id="banner-sub" class="banner-sub">SHADOW BLOSSOM CLAN</div>
+    <div class="banner-line"></div>
+  </div>
+
+  <!-- Loading -->
+  <div id="loading" class="screen loading-screen">
+    <div class="loader-mark">
+      <svg viewBox="0 0 100 100" class="loader-lotus" aria-hidden="true">
+        <path d="M50 8c13 12 20 24 20 36 0 15-10 27-20 37-10-10-20-22-20-37 0-12 7-24 20-36z"/>
+        <path class="inner" d="M50 26c6 7 9 14 9 20 0 8-4 15-9 20-5-5-9-12-9-20 0-6 3-13 9-20z"/>
+      </svg>
+    </div>
+    <div class="loader-word">CRIMSON LOTUS</div>
+    <div class="loader-track"><div id="load-fill" class="loader-fill"></div></div>
+    <div id="load-status" class="loader-status">PREPARING THE NIGHT MARKET…</div>
+  </div>
+
+  <!-- Title -->
+  <div id="title" class="screen title-screen is-hidden">
+    <div class="title-shade"></div>
+    <div class="title-content">
+      <div class="title-eyebrow"><span></span> A REAL-TIME 3D BEAT 'EM UP <span></span></div>
+      <div class="title-lockup">
+        <div class="kanji-seal" aria-hidden="true">紅蓮</div>
+        <h1 class="game-title"><span class="title-crimson">CRIMSON</span><span class="title-lotus">LOTUS</span></h1>
+      </div>
+      <p class="title-tagline">One woman. Five waves. No mercy.</p>
+      <div class="title-rule"></div>
+      <p class="title-body">The Shadow Blossom syndicate has taken the night market.<br/>Mai Shiranui is about to take it back — one fan strike at a time.</p>
+      <div class="title-actions">
+        <button id="btn-fight" class="btn btn-primary"><span class="btn-glow"></span><span class="btn-text">ENTER THE STREET</span><span class="btn-key">↵</span></button>
+        <button id="btn-help" class="btn btn-ghost">HOW TO PLAY</button>
+      </div>
+      <div class="title-meta">
+        <div><span class="meta-label">FIGHTER</span><span class="meta-value">MAI SHIRANUI</span></div>
+        <div><span class="meta-label">ANIMATION</span><span class="meta-value">53 MOTION CLIPS</span></div>
+        <div><span class="meta-label">ARENA</span><span class="meta-value">NIGHT MARKET</span></div>
+      </div>
+      <div class="title-footer">
+        <span>FAN-MADE · NON-COMMERCIAL</span>
+        <span class="dot">◆</span>
+        <span>3D MODEL: “MAI SHIRANUI — KOF ALL STARS” BY YASIN · CC BY</span>
+        <button id="btn-title-credits" class="text-btn">CREDITS</button>
+      </div>
+    </div>
+    <div class="title-side">
+      <div class="side-label">SIDE A</div>
+      <div class="side-tick"></div>
+      <div class="side-vertical">SHIRANUI STYLE · KACHO SEN</div>
+    </div>
+  </div>
+
+  <!-- Pause -->
+  <div id="pause" class="screen panel-screen is-hidden">
+    <div class="panel">
+      <div class="panel-kicker">PAUSED</div>
+      <h2 class="panel-title">CATCH YOUR BREATH</h2>
+      <div class="panel-actions">
+        <button id="btn-resume" class="btn btn-primary"><span class="btn-text">RESUME</span></button>
+        <button id="btn-restart" class="btn btn-ghost">RESTART RUN</button>
+        <button id="btn-quit" class="btn btn-ghost">MAIN MENU</button>
+      </div>
+      <div class="panel-credits">
+        <div class="credits-title">MODEL ATTRIBUTION</div>
+        <p>“Mai Shiranui - KOF All Stars” by <b>yASIN</b> — licensed <b>CC BY</b>.<br/>Source: <a href="https://sketchfab.com/3d-models/none-5ca7261886004ace87b86922ebc8ce69" target="_blank" rel="noopener">Sketchfab</a>. Modified for this project (material conversion, real-time integration).</p>
+        <p class="small">Mai Shiranui is a character of SNK. This fan project is non-commercial and not affiliated with SNK or the model author.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Help -->
+  <div id="help" class="screen panel-screen is-hidden">
+    <div class="panel panel-help">
+      <div class="panel-kicker">FIELD MANUAL</div>
+      <h2 class="panel-title">HOW TO FIGHT</h2>
+      <div class="help-grid">
+        <div class="help-item"><span class="keycap">W A S D</span><b>MOVE</b><p>Circle the enemy. Hold <em>SHIFT</em> to run.</p></div>
+        <div class="help-item"><span class="keycap">J / LMB</span><b>LIGHT ATTACK</b><p>Chain four strikes. Press again during a hit to continue the combo.</p></div>
+        <div class="help-item"><span class="keycap">K / RMB</span><b>HEAVY ATTACK</b><p>Slower, stronger, breaks guard. Launches on the fourth chain hit.</p></div>
+        <div class="help-item"><span class="keycap">SPACE</span><b>DODGE ROLL</b><p>Invulnerable at the start. Roll through attacks.</p></div>
+        <div class="help-item"><span class="keycap">HOLD L</span><b>GUARD</b><p>Block incoming strikes. Guard damage still chips your health.</p></div>
+        <div class="help-item"><span class="keycap">Q</span><b>SHIRANUI FLAME</b><p>At 100% SP: a blazing area attack with brief invulnerability.</p></div>
+      </div>
+      <div class="help-note">Tips: Hits build SP and the combo multiplier. Back off when surrounded — the crowd will not wait.</div>
+      <div class="panel-actions"><button id="btn-help-close" class="btn btn-primary"><span class="btn-text">GOT IT</span></button></div>
+    </div>
+  </div>
+
+  <!-- Credits -->
+  <div id="credits" class="screen panel-screen is-hidden">
+    <div class="panel panel-help">
+      <div class="panel-kicker">CREDITS</div>
+      <h2 class="panel-title">CRIMSON LOTUS</h2>
+      <div class="credits-body">
+        <p><b>Character model:</b> “Mai Shiranui - KOF All Stars” by <b>yASIN</b> (<a href="https://sketchfab.com/0xo" target="_blank" rel="noopener">Sketchfab</a>), licensed <b>CC BY</b>. Material pipeline converted from specular-glossiness to metallic-roughness; optimized for real-time play.</p>
+        <p><b>Animation:</b> 53 clips included with the model, used for locomotion, combos, skills, damage, knockdowns and victory poses.</p>
+        <p><b>Engine:</b> Three.js (MIT). All environment geometry, textures, lighting, particles, audio and gameplay are procedural and original to this build.</p>
+        <p><b>Music &amp; sound:</b> synthesized in real time with the Web Audio API.</p>
+        <p class="small">Mai Shiranui is a character owned by SNK. This is a non-commercial fan project, not affiliated with or endorsed by SNK or the model author. No assets are sold or redistributed outside this demo.</p>
+      </div>
+      <div class="panel-actions"><button id="btn-credits-close" class="btn btn-primary"><span class="btn-text">CLOSE</span></button></div>
+    </div>
+  </div>
+
+  <!-- Game over -->
+  <div id="gameover" class="screen panel-screen is-hidden">
+    <div class="panel panel-end">
+      <div class="panel-kicker danger">RUN ENDED</div>
+      <h2 class="panel-title">DEFEATED</h2>
+      <p class="end-line">The night market keeps its secrets — for now.</p>
+      <div class="end-stats">
+        <div><span>WAVE</span><b id="go-wave">1</b></div>
+        <div><span>SCORE</span><b id="go-score">0</b></div>
+        <div><span>BEST COMBO</span><b id="go-combo">0</b></div>
+        <div><span>TIME</span><b id="go-time">0:00</b></div>
+      </div>
+      <div class="panel-actions">
+        <button id="btn-retry" class="btn btn-primary"><span class="btn-text">TRY AGAIN</span></button>
+        <button id="btn-go-menu" class="btn btn-ghost">MAIN MENU</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Victory -->
+  <div id="victory" class="screen panel-screen is-hidden">
+    <div class="panel panel-end">
+      <div class="panel-kicker gold">NIGHT MARKET CLEARED</div>
+      <h2 class="panel-title">VICTORY</h2>
+      <p class="end-line">The Shadow Blossom syndicate has been put to rest.</p>
+      <div class="end-stats">
+        <div><span>WAVE</span><b id="vic-wave">5</b></div>
+        <div><span>SCORE</span><b id="vic-score">0</b></div>
+        <div><span>BEST COMBO</span><b id="vic-combo">0</b></div>
+        <div><span>TIME</span><b id="vic-time">0:00</b></div>
+      </div>
+      <div class="panel-actions">
+        <button id="btn-again" class="btn btn-primary"><span class="btn-text">FIGHT AGAIN</span></button>
+        <button id="btn-vic-menu" class="btn btn-ghost">MAIN MENU</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Touch controls -->
+  <div id="touch" class="touch is-hidden">
+    <div class="touch-stick" id="touch-stick"><div class="touch-stick-ring"></div><div id="touch-knob" class="touch-knob"></div></div>
+    <div class="touch-buttons">
+      <button class="touch-btn touch-dodge" data-action="dodge">DGE</button>
+      <button class="touch-btn touch-heavy" data-action="heavy">HVY</button>
+      <button class="touch-btn touch-light" data-action="light">LGT</button>
+      <button class="touch-btn touch-special" data-action="special">SP</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <div id="debug" class="debug is-hidden"></div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "./public/vendor/three/three.module.js",
+    "three/addons/": "./public/vendor/three/addons/"
+  }
+}
+</script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
