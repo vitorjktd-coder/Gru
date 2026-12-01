@@ -62,7 +62,7 @@ export class Effects {
 
     // slash arc pool
     this.arcs = [];
-    const arcGeo = new THREE.RingGeometry(0.58, 1.06, 32, 1, -0.8, 1.6);
+    const arcGeo = new THREE.RingGeometry(0.7, 1.03, 32, 1, -0.75, 1.5);
     for (let i = 0; i < 10; i++) {
       const m = new THREE.MeshBasicMaterial({ color: 0xff3158, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
       const mesh = new THREE.Mesh(arcGeo, m);
@@ -173,7 +173,7 @@ export class Effects {
     a.mesh.rotation.set(0, yaw, (Math.random() - 0.5) * 1.2);
     a.mesh.scale.setScalar(size);
     a.mesh.material.color.set(color);
-    a.mesh.material.opacity = 0.55;
+    a.mesh.material.opacity = 0.36;
     a.spin = spin * (Math.random() < 0.5 ? -1 : 1);
   }
 
@@ -185,7 +185,7 @@ export class Effects {
     w.mesh.position.set(pos.x, y, pos.z);
     w.mesh.scale.setScalar(0.6);
     w.mesh.material.color.set(color);
-    w.mesh.material.opacity = 0.9;
+    w.mesh.material.opacity = 0.65;
   }
 
   flash(pos, { color = 0xffe0b0, size = 1.4, dur = 0.16 } = {}) {
@@ -196,7 +196,7 @@ export class Effects {
     f.sp.position.copy(pos);
     f.sp.scale.setScalar(size);
     f.sp.material.color.set(color);
-    f.sp.material.opacity = 1;
+    f.sp.material.opacity = 0.5;
   }
 
   light(pos, { color = 0xff3158, intensity = 45, dur = 0.22 } = {}) {
@@ -266,7 +266,7 @@ export class Effects {
       a.t += dt;
       const k = a.t / a.dur;
       if (k >= 1) { a.active = false; a.mesh.visible = false; continue; }
-      a.mesh.material.opacity = (1 - k) * 0.95;
+      a.mesh.material.opacity = (1 - k) * 0.36;
       a.mesh.scale.multiplyScalar(1 + dt * 5.5);
       a.mesh.rotation.z += a.spin * dt * 8;
     }
@@ -276,14 +276,14 @@ export class Effects {
       const k = w.t / w.dur;
       if (k >= 1) { w.active = false; w.mesh.visible = false; continue; }
       w.mesh.scale.setScalar(0.6 + (w.scale - 0.6) * Math.pow(k, 0.55));
-      w.mesh.material.opacity = (1 - k) * 0.85;
+      w.mesh.material.opacity = (1 - k) * 0.65;
     }
     for (const f of this.flashes) {
       if (!f.active) continue;
       f.t += dt;
       const k = f.t / f.dur;
       if (k >= 1) { f.active = false; f.sp.visible = false; continue; }
-      f.sp.material.opacity = (1 - k) * 0.95;
+      f.sp.material.opacity = (1 - k) * 0.5;
       f.sp.scale.multiplyScalar(1 + dt * 5);
     }
     for (const p of this.puffs) {

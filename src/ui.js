@@ -31,6 +31,7 @@ export class UI {
       enemies: $('enemies-left'),
       combo: $('combo'),
       comboCount: $('combo-count'),
+      comboLabel: $('combo-label'),
       comboMult: $('combo-mult'),
       banner: $('banner'),
       bannerKicker: $('banner-kicker'),
@@ -146,6 +147,7 @@ export class UI {
     if (n <= 0) { this.hideCombo(); return; }
     this.el.combo.classList.add('visible');
     this.el.comboCount.textContent = String(n);
+    this.el.comboLabel.textContent = n === 1 ? 'HIT' : 'HITS';
     this.el.comboMult.textContent = `×${mult.toFixed(1)}`;
     if (n !== this._lastCombo) {
       this.el.combo.classList.remove('pop');

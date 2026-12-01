@@ -12,7 +12,7 @@ import { UI } from './ui.js';
 import { Game } from './game.js';
 
 const canvas = document.getElementById('scene');
-const isCoarse = window.matchMedia('(pointer: coarse)').matches;
+const isCoarse = window.matchMedia('(pointer: coarse)').matches || /[?&]touch=1/.test(location.search);
 
 // ------------------------------------------------------------------ renderer
 let renderer;
@@ -49,7 +49,7 @@ const composer = new EffectComposer(renderer);
 composer.setPixelRatio(pixelRatio);
 composer.setSize(window.innerWidth, window.innerHeight);
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.42, 0.65, 0.9);
+const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.32, 0.6, 1.02);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 

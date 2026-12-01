@@ -1,4 +1,12 @@
-# Gru
+# CRIMSON LOTUS
+
+A third-person 3D beat 'em up set in a rain-soaked night market. Play as Mai Shiranui, fight through five waves of the Shadow Syndicate, and defeat the Shadow Empress.
+
+**Run:** serve the repository root over HTTP (for example `python3 -m http.server 3000`) and open `index.html`. Touch controls appear automatically on coarse pointers.
+
+**Controls:** `WASD` move · `J` light attack · `K` heavy attack · `Space` dodge (invulnerable) · `Q` special at 100 SP · `L` guard · `Shift` run · `Esc`/pause button to pause.
+
+**Attribution:** “Mai Shiranui - KOF All Stars” by **yASIN**, licensed **CC BY**. The model was converted to metallic-roughness and integrated for real-time play. Attribution is also shown on the title screen, help panel, and credits.
 
 <!-- omgithub:readme:start -->
 ## 🚀 Build, play, and remix with OMGithub

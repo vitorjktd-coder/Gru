@@ -633,9 +633,9 @@ export class Game {
       hitAny = true;
     }
     this.effects.slash(hitBase, p.yaw, {
-      color: data.launch ? 0xffd36a : data.heavy ? 0xffb060 : 0xff8a9a,
-      size: data.launch ? 1.45 : data.heavy ? 1.25 : 1.0,
-      dur: data.heavy ? 0.22 : 0.17,
+      color: data.launch ? 0xffc24a : data.heavy ? 0xff7a2e : 0xff4a6a,
+      size: data.launch ? 1.12 : data.heavy ? 1.0 : 0.82,
+      dur: data.heavy ? 0.2 : 0.15,
     });
     this.effects.sparkBurst(hitBase, {
       count: data.heavy ? 24 : 12,
@@ -897,7 +897,7 @@ export class Game {
       spread: crit ? 6 : 4.2,
       size: crit ? 0.42 : 0.3,
     });
-    this.effects.flash(hitPos, { color: 0xffe0a8, size: crit ? 2.0 : 1.15, dur: 0.13 });
+    this.effects.flash(hitPos, { color: 0xffc27a, size: crit ? 1.25 : 0.72, dur: 0.12 });
     this.effects.light(hitPos, { color: 0xff5a3a, intensity: crit ? 95 : 38, dur: 0.16 });
     this.addShake(crit ? 0.55 : 0.24);
     this.hitStop = Math.max(this.hitStop, crit ? 0.075 : 0.035);
@@ -1150,7 +1150,7 @@ export class Game {
     const boss = !!cfg.boss && idx === 0;
     const elite = !boss && idx >= cfg.total - cfg.elite;
     const pos = this.chooseSpawnPosition(boss);
-    const tintPalette = boss ? [0xc09040] : elite ? [0x8a62e0, 0x744cd0, 0x9a72e8] : [0x5f6fae, 0x54679f, 0x6b7bb8, 0x4e608f];
+    const tintPalette = boss ? [0xc08a34] : elite ? [0x6a48c8, 0x5838b0, 0x7a58d8] : [0x4358a6, 0x394c96, 0x4d62b0, 0x35478c];
     const tint = tintPalette[Math.floor(Math.random() * tintPalette.length)];
     const glow = boss ? 0x8a4a10 : elite ? 0x3a0e50 : 0x3c101c;
     const scale = boss ? 1.34 : elite ? 1.1 : 0.97 + Math.random() * 0.05;
@@ -1190,7 +1190,7 @@ export class Game {
       dead: false,
       deadT: 0,
       slot: Math.random() * Math.PI * 2,
-      slotBase: boss ? 0 : (Math.random() - 0.5) * 1.75,
+      slotBase: boss ? (Math.random() < 0.5 ? -0.52 : 0.52) : (Math.random() - 0.5) * 1.75,
       strafe: Math.random() < 0.5 ? -1 : 1,
       slotBias: (Math.random() - 0.5) * 0.7,
       vel: new THREE.Vector3(),

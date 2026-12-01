@@ -36,10 +36,13 @@ function applyCoolTint(mat, color) {
         '#include <color_fragment>',
         `#include <color_fragment>
         float coolLum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(coolLum) * uCool * 0.82, 0.9);`
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(coolLum) * uCool * 0.95, 0.96);`
       );
+    mat.userData.coolShader = shader;
+    mat.userData.coolApplied = shader.fragmentShader.includes('coolLum');
   };
-  mat.customProgramCacheKey = () => 'cool-tint';
+  const cacheKey = `cool-tint-${color.getHexString()}`;
+  mat.customProgramCacheKey = () => cacheKey;
   mat.needsUpdate = true;
 }
 

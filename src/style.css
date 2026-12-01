@@ -74,7 +74,7 @@ button { font-family: inherit; color: inherit; }
 a { color: var(--gold); text-decoration: none; }
 a:hover { text-decoration: underline; }
 .is-hidden { display: none !important; }
-#app { position: fixed; inset: 0; overflow: hidden; }
+#app { position: fixed; inset: 0; overflow: hidden; overflow: clip; }
 #scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 
 .grade {
@@ -239,7 +239,10 @@ a:hover { text-decoration: underline; }
 }
 
 .boss-bar {
-  position: absolute; left: 50%; top: 116px; width: min(560px, 54vw); transform: translateX(-50%);
+  position: absolute; left: 50%; top: 176px; width: min(560px, 54vw); transform: translateX(-50%);
+  padding: 10px 14px 12px; border-radius: 4px;
+  background: linear-gradient(180deg, rgba(5, 4, 10, 0.82), rgba(5, 4, 10, 0.5));
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
   transition: opacity 0.3s ease;
 }
 .boss-top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
@@ -524,12 +527,12 @@ a:hover { text-decoration: underline; }
   .wave-card { position: static; transform: none; min-width: 0; padding: 5px 12px; }
   .wave-kicker, .enemies-left { display: none; }
   .wave-label { font-size: 14px; }
-  .hud-buttons { top: auto; right: 12px; bottom: calc(100% - 54px); transform: none; }
+  .hud-buttons { top: 78px; right: 12px; bottom: auto; transform: none; }
   .hint-bar { display: none; }
   .special-card { min-width: 170px; }
   .hud-bottom { left: 12px; right: 12px; bottom: 12px; }
   .combo { right: 18px; top: 27%; }
-  .boss-bar { top: 84px; width: 70vw; }
+  .boss-bar { top: 132px; width: 76vw; padding: 8px 11px 10px; }
   .title-screen { place-items: end stretch; }
   .title-content { width: auto; margin: 0; padding: 24px 22px 30px; align-self: end; }
   .title-lockup { margin-top: 10px; }
