@@ -8,6 +8,272 @@ const _v = new THREE.Vector3();
 
 const LOOPING = new Set(['Battle_Idle', 'Walk', 'Run', 'Back_Walk', 'Guard', 'Stage_Idle', 'Awakening']);
 
+// Mai's rig (Bip001) -> the Mixamo rig that ships with the alternate fighter.
+// Only the deform bones that drive the silhouette are mapped; fingers, fans,
+// ponytail chains and cloth helpers stay on their bind pose.
+// Limb chains, used to derive a reliable "child direction" for the bind-pose
+// correction. Bone-parent queries are unreliable on the source rig (thighs and
+// clavicles are not parented where a humanoid would expect).
+const RETARGET_CHAINS = [
+  ['Bip001_Pelvis_02', 'Bip001_Spine_03', 'Bip001_Spine1_018', 'Bip001_Neck_019', 'Bip001_Head_020'],
+  ['Bip001_L_Clavicle_034', 'Bip001_L_UpperArm_035', 'Bip001_L_Forearm_036', 'Bip001_L_Hand_037'],
+  ['Bip001_R_Clavicle_049', 'Bip001_R_UpperArm_050', 'Bip001_R_Forearm_051', 'Bip001_R_Hand_052'],
+  ['Bip001_L_Thigh_04', 'Bip001_L_Calf_05', 'Bip001_L_Foot_06', 'Bip001_L_Toe0_07'],
+  ['Bip001_R_Thigh_011', 'Bip001_R_Calf_012', 'Bip001_R_Foot_013', 'Bip001_R_Toe0_014'],
+];
+
+const RETARGET_PAIRS = [
+  ['Bip001_Pelvis_02', 'mixamorigHips_01'],
+  ['Bip001_Spine_03', 'mixamorigSpine_02'],
+  ['Bip001_Spine1_018', 'mixamorigSpine1_03'],
+  ['Bip001_Neck_019', 'mixamorigNeck_05'],
+  ['Bip001_Head_020', 'mixamorigHead_06'],
+  ['Bip001_L_Clavicle_034', 'mixamorigLeftShoulder_08'],
+  ['Bip001_L_UpperArm_035', 'mixamorigLeftArm_09'],
+  ['Bip001_L_Forearm_036', 'mixamorigLeftForeArm_010'],
+  ['Bip001_L_Hand_037', 'mixamorigLeftHand_011'],
+  ['Bip001_R_Clavicle_049', 'mixamorigRightShoulder_032'],
+  ['Bip001_R_UpperArm_050', 'mixamorigRightArm_033'],
+  ['Bip001_R_Forearm_051', 'mixamorigRightForeArm_034'],
+  ['Bip001_R_Hand_052', 'mixamorigRightHand_035'],
+  ['Bip001_L_Thigh_04', 'mixamorigLeftUpLeg_055'],
+  ['Bip001_L_Calf_05', 'mixamorigLeftLeg_056'],
+  ['Bip001_L_Foot_06', 'mixamorigLeftFoot_057'],
+  ['Bip001_L_Toe0_07', 'mixamorigLeftToeBase_058'],
+  ['Bip001_R_Thigh_011', 'mixamorigRightUpLeg_060'],
+  ['Bip001_R_Calf_012', 'mixamorigRightLeg_061'],
+  ['Bip001_R_Foot_013', 'mixamorigRightFoot_062'],
+  ['Bip001_R_Toe0_014', 'mixamorigRightToeBase_063'],
+];
+
+/**
+ * Re-target Mai's quaternion clips onto another humanoid rig by transferring
+ * each bone's rotation delta from its bind pose. This keeps the original timing
+ * and root motion-free performance while letting the alternate fighter share
+ * the full move set.
+ */
+const _sq = new THREE.Quaternion();
+const _sa = new THREE.Quaternion();
+const _sb = new THREE.Quaternion();
+
+function restWorldRelative(bone, root, cache) {
+  if (!bone || bone === root) return new THREE.Quaternion();
+  const hit = cache.get(bone);
+  if (hit) return hit;
+  const q = restWorldRelative(bone.parent, root, cache).clone().multiply(bone.quaternion);
+  cache.set(bone, q);
+  return q;
+}
+
+function sampleTrack(track, t, out) {
+  const times = track.times;
+  const v = track.values;
+  const n = times.length;
+  if (n === 1 || t <= times[0]) {
+    out.set(v[0], v[1], v[2], v[3]);
+    return out;
+  }
+  if (t >= times[n - 1]) {
+    const i = (n - 1) * 4;
+    out.set(v[i], v[i + 1], v[i + 2], v[i + 3]);
+    return out;
+  }
+  let lo = 0;
+  let hi = n - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (times[mid] <= t) lo = mid; else hi = mid;
+  }
+  const t0 = times[lo];
+  const t1 = times[hi];
+  const a = (t - t0) / Math.max(1e-6, t1 - t0);
+  const i0 = lo * 4;
+  const i1 = hi * 4;
+  _sa.set(v[i0], v[i0 + 1], v[i0 + 2], v[i0 + 3]);
+  _sb.set(v[i1], v[i1 + 1], v[i1 + 2], v[i1 + 3]);
+  return out.copy(_sa).slerp(_sb, a);
+}
+
+function sourceWorldAt(bone, root, trackMap, t, out) {
+  const chain = [];
+  let b = bone;
+  while (b && b !== root) {
+    chain.push(b);
+    b = b.parent;
+  }
+  out.identity();
+  for (let i = chain.length - 1; i >= 0; i--) {
+    const node = chain[i];
+    const track = trackMap.get(`${node.name}.quaternion`);
+    if (track) sampleTrack(track, t, _sq);
+    else _sq.copy(node.quaternion);
+    out.multiply(_sq);
+  }
+  return out;
+}
+
+/**
+ * Re-target the source rig's clips onto another humanoid rig.
+ *
+ * Bone-local quaternions cannot be copied between rigs whose bone axes differ
+ * (Mai's Bip001 bones and the Mixamo skeleton point down different local axes),
+ * so each pose is rebuilt in skeleton space: the source bone's world rotation is
+ * offset by the difference between the two bind poses, then converted back into
+ * the target's parent space. Only rotations are transferred; translations are
+ * left to gameplay so both rigs keep their own proportions and root motion.
+ */
+export function retargetClips(sourceTemplate, targetTemplate, names = null) {
+  const srcRoot = sourceTemplate.scene;
+  const tgtRoot = targetTemplate.scene;
+  const srcBones = new Map();
+  const tgtBones = new Map();
+  srcRoot.traverse((o) => { if (o.isBone) srcBones.set(o.name, o); });
+  tgtRoot.traverse((o) => { if (o.isBone) tgtBones.set(o.name, o); });
+
+  srcRoot.updateMatrixWorld(true);
+  tgtRoot.updateMatrixWorld(true);
+  const srcRestCache = new Map();
+  const tgtRestCache = new Map();
+  const pairs = [];
+  for (const [srcName, tgtName] of RETARGET_PAIRS) {
+    const sb = srcBones.get(srcName);
+    const tb = tgtBones.get(tgtName);
+    if (!sb || !tb) continue;
+    const srcRest = restWorldRelative(sb, srcRoot, srcRestCache);
+    const tgtRest = restWorldRelative(tb, tgtRoot, tgtRestCache);
+    pairs.push({
+      sb,
+      tb,
+      srcRestInv: srcRest.clone().invert(),
+      tgtRestWorld: tgtRest,
+      depth: (() => { let d = 0; for (let p = tb.parent; p && p !== tgtRoot; p = p.parent) d++; return d; })(),
+    });
+  }
+  if (!pairs.length) return [];
+  // Parents must be resolved before children so each local rotation can be
+  // expressed relative to the already-retargeted parent pose.
+  pairs.sort((a, b) => a.depth - b.depth);
+
+  // Per-bone bind-pose correction. The rigs rest in different poses (Mai in an
+  // A-pose, the Mixamo fighter in a T-pose), so a raw world delta would leave
+  // the limbs pointing in different directions. For each bone we measure the
+  // rest direction to its child and rotate the target's rest direction onto the
+  // source's. Applying the source delta on top then reproduces the performance
+  // while keeping the target's mesh upright.
+  const tgtNameOf = new Map(RETARGET_PAIRS);
+  const srcChild = new Map();
+  const tgtChild = new Map();
+  for (const chain of RETARGET_CHAINS) {
+    for (let i = 0; i < chain.length - 1; i++) {
+      const sA = srcBones.get(chain[i]);
+      const sB = srcBones.get(chain[i + 1]);
+      const tA = tgtBones.get(tgtNameOf.get(chain[i]));
+      const tB = tgtBones.get(tgtNameOf.get(chain[i + 1]));
+      if (sA && sB && tA && tB) {
+        srcChild.set(sA, sB);
+        tgtChild.set(tA, tB);
+      }
+    }
+  }
+
+  const sp = new THREE.Vector3();
+  const tp = new THREE.Vector3();
+  const sc = new THREE.Vector3();
+  const tc = new THREE.Vector3();
+  for (const pair of pairs) {
+    const sChild = srcChild.get(pair.sb);
+    const tChild = tgtChild.get(pair.tb);
+    pair.dirCorrection = new THREE.Quaternion();
+    if (!sChild || !tChild) continue;
+    pair.sb.getWorldPosition(sp);
+    pair.tb.getWorldPosition(tp);
+    sChild.getWorldPosition(sc);
+    tChild.getWorldPosition(tc);
+    const sd = sc.sub(sp).normalize();
+    const td = tc.sub(tp).normalize();
+    if (sd.lengthSq() > 0.5 && td.lengthSq() > 0.5) {
+      pair.dirCorrection.setFromUnitVectors(td, sd);
+    }
+  }
+
+  const byName = new Map(sourceTemplate.clips.map((c) => [c.name, c]));
+  const sourceClips = names
+    ? names.map((n) => byName.get(n)).filter(Boolean)
+    : sourceTemplate.clips;
+
+  const out = [];
+  const srcWorld = new THREE.Quaternion();
+  const tgtWorld = new THREE.Quaternion();
+  const parentWorld = new THREE.Quaternion();
+  const local = new THREE.Quaternion();
+  const prev = new THREE.Quaternion();
+
+  for (const clip of sourceClips) {
+    const trackMap = new Map();
+    for (const track of clip.tracks) {
+      if (track.name.endsWith('.quaternion')) trackMap.set(track.name, track);
+    }
+
+    // Different bones are sampled on different frame grids, so retarget on the
+    // union of their key times to keep every bone in sync.
+    const timeSet = new Map();
+    for (const pair of pairs) {
+      const track = trackMap.get(`${pair.sb.name}.quaternion`);
+      if (!track) continue;
+      for (let i = 0; i < track.times.length; i++) {
+        const t = Math.round(track.times[i] * 10000) / 10000;
+        if (!timeSet.has(t)) timeSet.set(t, track.times[i]);
+      }
+    }
+    const times = [...timeSet.values()].sort((a, b) => a - b);
+    if (!times.length) continue;
+
+    const worldNow = new Map();
+    // Unmapped bones keep their rest local rotation, but their world still
+    // inherits the pose of the nearest mapped ancestor (e.g. Mixamo's Spine2
+    // sits between Spine1 and the shoulders).
+    const parentWorldAt = (node, i, out) => {
+      if (!node || node === tgtRoot) return out.identity();
+      const arr = worldNow.get(node);
+      if (arr) return out.copy(arr[i]);
+      parentWorldAt(node.parent, i, out);
+      return out.multiply(node.quaternion);
+    };
+    const tracks = [];
+    for (const pair of pairs) {
+      if (!trackMap.has(`${pair.sb.name}.quaternion`)) continue;
+      const values = new Float32Array(times.length * 4);
+      const worlds = new Array(times.length);
+      for (let i = 0; i < times.length; i++) {
+        sourceWorldAt(pair.sb, srcRoot, trackMap, times[i], srcWorld);
+        // Source world delta, corrected onto the target's bind direction.
+        tgtWorld
+          .copy(srcWorld)
+          .multiply(pair.srcRestInv)
+          .multiply(pair.dirCorrection)
+          .multiply(pair.tgtRestWorld);
+        parentWorldAt(pair.tb.parent, i, parentWorld);
+        local.copy(parentWorld).invert().multiply(tgtWorld);
+        // Keep quaternions on the same hemisphere so slerp never long-ways.
+        if (i > 0 && prev.dot(local) < 0) {
+          local.set(-local.x, -local.y, -local.z, -local.w);
+        }
+        prev.copy(local);
+        const o = i * 4;
+        values[o] = local.x;
+        values[o + 1] = local.y;
+        values[o + 2] = local.z;
+        values[o + 3] = local.w;
+        worlds[i] = tgtWorld.clone();
+      }
+      worldNow.set(pair.tb, worlds);
+      tracks.push(new THREE.QuaternionKeyframeTrack(`${pair.tb.name}.quaternion`, times.slice(), values));
+    }
+    if (tracks.length) out.push(new THREE.AnimationClip(clip.name, clip.duration, tracks));
+  }
+  return out;
+}
+
 function makeBlobTexture() {
   const c = document.createElement('canvas');
   c.width = c.height = 128;
@@ -135,6 +401,7 @@ export async function prepareTemplate(gltf, targetHeight = 1.72) {
     height: targetHeight,
     secondary,
     box,
+    modelYaw: 0,
   };
 }
 
@@ -158,6 +425,8 @@ export class Fighter {
 
     const model = cloneSkeleton(template.scene);
     this.model = model;
+    const modelYaw = opts.modelYaw ?? template.modelYaw ?? 0;
+    if (modelYaw) model.rotation.y += modelYaw;
     if (opts.scale && opts.scale !== 1) {
       model.scale.multiplyScalar(opts.scale);
       model.position.multiplyScalar(opts.scale);
@@ -366,12 +635,10 @@ export class Fighter {
   remove() {
     this.scene.remove(this.root);
     this.mixer.stopAllAction();
-    for (const m of this.materials) {
-      for (const key of ['map', 'normalMap', 'emissiveMap', 'roughnessMap', 'metalnessMap', 'alphaMap']) {
-        if (m[key]) m[key].dispose?.();
-      }
-      m.dispose?.();
-    }
+    // Materials are cloned per fighter, but maps and geometry are shared with
+    // the template. Dispose the clones only, otherwise switching fighters (or
+    // recycling an enemy) would force every texture to re-upload.
+    for (const m of this.materials) m.dispose?.();
     this.blob.geometry.dispose();
     this.blob.material.dispose();
     if (this.hpBar) this.hpBar.texture.dispose();

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Fighter } from './character.js';
+import { getCharacter } from './roster.js';
 
 const clamp = THREE.MathUtils.clamp;
 const lerp = THREE.MathUtils.lerp;
@@ -26,10 +27,13 @@ const SPECIAL = { clip: 'Skill_01', dmg: 48, radius: 6.6, hitAt: 0.37, hitstop: 
 const DODGE_TIME = 0.62;
 
 export class Game {
-  constructor({ scene, camera, template, world, effects, audio, ui }) {
+  constructor({ scene, camera, templates, roster, character, world, effects, audio, ui }) {
     this.scene = scene;
     this.camera = camera;
-    this.template = template;
+    this.templates = templates || {};
+    this.template = this.templates.mai || Object.values(this.templates)[0];
+    this.roster = roster && roster.length ? roster : [getCharacter('mai')];
+    this.playerEntry = this.roster.find((c) => c.id === character) || this.roster[0];
     this.world = world;
     this.effects = effects;
     this.audio = audio;
@@ -70,27 +74,37 @@ export class Game {
     this.kills = 0;
     this.shakeSeed = Math.random() * 100;
 
-    this.player = this.makePlayer();
+    this.player = this.makePlayer(this.playerEntry);
     this.charKey = new THREE.PointLight(0xfff2e0, 6, 8, 2);
     this.charFill = new THREE.PointLight(0x86b8ff, 2, 11, 2);
     this.scene.add(this.charKey, this.charFill);
     this.placePreview();
     this.state = 'title';
     this.ui.showHUD(false);
+    this.ui.setFighter(this.playerEntry);
     this.ui.setHealth(1);
     this.ui.setMeter(0);
     this.ui.setScore(0);
   }
 
-  makePlayer() {
-    const f = new Fighter(this.template, this.scene, {
+  makePlayer(entry = this.playerEntry) {
+    const tpl = this.templates[entry.template] || this.template;
+    const f = new Fighter(tpl, this.scene, {
       team: 'player',
-      name: 'Mai',
-      maxHp: 100,
-      speed: 4.4,
+      name: entry.name,
+      maxHp: entry.maxHp,
+      speed: entry.speed,
       healthBar: false,
+      tint: entry.tint,
+      glow: entry.glow,
+      scale: entry.scale,
+      modelYaw: entry.modelYaw,
       position: new THREE.Vector3(0, 0, 6.8),
     });
+    f.entry = entry;
+    f.power = entry.power ?? 1;
+    f.meterGain = entry.meterGain ?? 1;
+    f.specialMove = entry.special || {};
     f.play('Stage_Idle', { fade: 0, restart: true });
     f.meter = 0;
     f.state = 'idle';
@@ -112,6 +126,18 @@ export class Game {
     return f;
   }
 
+  setCharacter(id, { silent = false, preview = true } = {}) {
+    const entry = this.roster.find((c) => c.id === id) || getCharacter(id);
+    if (!entry) return;
+    if (this.playerEntry && this.playerEntry.id === entry.id && this.player) return;
+    if (this.player) this.player.remove();
+    this.playerEntry = entry;
+    this.player = this.makePlayer(entry);
+    this.ui.setFighter(entry);
+    if (preview) this.placePreview();
+    if (!silent) this.audio.sfx('select');
+  }
+
   placePreview() {
     const p = this.player;
     p.root.position.set(1.7, 0, 2.1);
@@ -129,8 +155,11 @@ export class Game {
     this.ui.hideAllScreens();
     this.ui.showHUD(true);
     this.ui.setTouch(this.isTouch);
+    this.ui.setFighter(this.playerEntry);
+    this.audio.setPaused(false);
     this.audio.startMusic();
     this.audio.setIntensity(1);
+    this.audio.sfx('fight');
     this.resetRun();
     this.state = 'playing';
     this.ui.banner('WAVE 01', 'SHADOW BLOSSOM CLAN', 'THE NIGHT MARKET IS HERS', 2.4);
@@ -201,6 +230,7 @@ export class Game {
     this.ui.hideAllScreens();
     this.ui.show('title');
     this.ui.showHUD(false);
+    this.audio.setPaused(false);
     this.audio.setIntensity(0.35);
     this.ui.slowmo(false);
   }
@@ -210,6 +240,7 @@ export class Game {
     this.state = 'paused';
     this.input.guard = false;
     this.ui.show('pause');
+    this.audio.setPaused(true);
     this.audio.setIntensity(0.3);
   }
 
@@ -217,6 +248,7 @@ export class Game {
     if (this.state !== 'paused') return;
     this.state = 'playing';
     this.ui.hide('pause');
+    this.audio.setPaused(false);
     this.audio.setIntensity(this.boss ? 2 : 1);
   }
 
@@ -279,22 +311,24 @@ export class Game {
     const p = this.player;
     if (p.dead || p.state === 'hurt' || p.state === 'down' || p.state === 'getup' || p.state === 'dodge' || p.state === 'special') return;
     if (p.meter < 99.5) {
-      this.ui.toast('SHIRANUI FLAME NOT READY');
+      this.ui.toast(`${this.playerEntry.specialName} NOT READY`);
       this.audio.sfx('deny');
       return;
     }
+    const sp = { ...SPECIAL, ...(p.specialMove || {}) };
     p.meter = 0;
     p.invuln = 1.5;
     p.state = 'special';
-    p.attack = { ...SPECIAL, type: 'special', step: 0, hitDone: false, heavy: true };
-    p.play(SPECIAL.clip, { fade: 0.1, restart: true });
+    p.attack = { ...sp, type: 'special', step: 0, hitDone: false, heavy: true };
+    p.play(sp.clip || SPECIAL.clip, { fade: 0.1, restart: true });
     this.ui.setMeter(0);
     this.ui.slowmo(true);
     this.slowmo = 0.75;
     this.fovKick = 9;
     this.addShake(0.7);
-    this.audio.sfx('special');
-    this.effects.light(p.root.position.clone().setY(1.2), { color: 0xff5a2e, intensity: 160, dur: 0.5 });
+    this.audio.sfx('special', { dark: this.playerEntry.id !== 'mai' });
+    const theme = sp.theme || {};
+    this.effects.light(p.root.position.clone().setY(1.2), { color: theme.light ?? 0xff5a2e, intensity: 160, dur: 0.5 });
   }
 
   update(dt) {
@@ -482,7 +516,7 @@ export class Game {
     } else if (p.state === 'dodge') {
       p.dodgeT += dt;
       const k = clamp(p.dodgeT / DODGE_TIME, 0, 1);
-      const sp = 10.5 * (1 - k * 0.68);
+      const sp = 10.5 * (p.speed / 4.4) * (1 - k * 0.68);
       p.root.position.addScaledVector(p.dodgeDir, sp * dt);
       if (p.dodgeT >= DODGE_TIME * 0.85) {
         p.state = 'idle';
@@ -501,7 +535,7 @@ export class Game {
         }
         const target = this.nearestEnemy(p.root.position, 7);
         if (target) p.faceTowards(target.f.root.position);
-        if (moving) p.root.position.addScaledVector(moveDir, 1.55 * dt);
+        if (moving) p.root.position.addScaledVector(moveDir, p.speed * 0.352 * dt);
       }
     } else if (p.state === 'attack') {
       const dur = p.current ? p.current.getClip().duration : 0.8;
@@ -546,7 +580,7 @@ export class Game {
         p.state = 'guard';
         p.play('Guard', { fade: 0.12, restart: true });
       } else if (moving) {
-        const sp = this.input.run ? 6.5 : 3.85;
+        const sp = p.speed * (this.input.run ? 1.48 : 0.875);
         p.vel.copy(moveDir).multiplyScalar(sp);
         p.setFacingDir(moveDir);
         p.state = 'move';
@@ -589,6 +623,7 @@ export class Game {
     } else {
       data = LIGHT_CHAIN[((step % 4) + 4) % 4];
     }
+    data = { ...data, dmg: Math.max(1, Math.round(data.dmg * (p.power ?? 1))) };
     p.state = 'attack';
     p.attack = { ...data, type, step, hitDone: false };
     p.vel.set(0, 0, 0);
@@ -632,8 +667,10 @@ export class Game {
       this.damageEnemy(e, data.dmg, { heavy: !!data.heavy, launch: !!data.launch, crit: !!data.heavy || !!data.launch, from: origin });
       hitAny = true;
     }
+    const accentHex = parseInt(this.playerEntry.accent.replace('#', ''), 16);
+    const heavyColor = this.playerEntry.id === 'mai' ? 0xff7a2e : accentHex;
     this.effects.slash(hitBase, p.yaw, {
-      color: data.launch ? 0xffc24a : data.heavy ? 0xff7a2e : 0xff4a6a,
+      color: data.launch ? 0xffc24a : data.heavy ? heavyColor : accentHex,
       size: data.launch ? 1.12 : data.heavy ? 1.0 : 0.82,
       dur: data.heavy ? 0.2 : 0.15,
     });
@@ -645,7 +682,11 @@ export class Game {
     });
     this.effects.flash(hitBase, { color: 0xffd7a0, size: data.heavy ? 1.7 : 1.05, dur: 0.12 });
     this.addShake(data.shake + (hitAny ? 0.12 : 0));
-    this.audio.sfx(data.heavy ? 'heavy' : 'hit', { power: data.heavy ? 1.2 : 0.85 });
+    this.audio.sfx(data.heavy ? 'heavy' : 'hit', {
+      power: data.heavy ? 1.2 : 0.85,
+      pan: this.panFor(hitBase),
+      crit: !!data.launch,
+    });
     if (hitAny) {
       this.hitStop = Math.max(this.hitStop, data.hitstop);
       this.fovKick = Math.max(this.fovKick, data.heavy ? 4.5 : 1.8);
@@ -658,13 +699,16 @@ export class Game {
     if (!data) return;
     const pos = p.root.position.clone();
     const center = pos.clone().setY(1.15);
-    this.effects.special(pos);
-    this.effects.slash(center.clone().addScaledVector(p.facing, 0.9), p.yaw, { color: 0xffe08a, size: 3.4, dur: 0.35 });
+    const theme = data.theme || p.specialMove?.theme || {};
+    this.effects.special(pos, theme);
+    this.effects.slash(center.clone().addScaledVector(p.facing, 0.9), p.yaw, {
+      color: theme.accent ?? 0xffe08a, size: 3.4, dur: 0.35,
+    });
     let hitAny = false;
     for (const e of this.enemies) {
       if (e.dead || e.spawning > 0) continue;
       const d = Math.hypot(e.f.root.position.x - pos.x, e.f.root.position.z - pos.z);
-      if (d <= SPECIAL.radius) {
+      if (d <= (data.radius ?? SPECIAL.radius)) {
         const dir = e.f.root.position.clone().sub(pos).setY(0).normalize();
         e.vel.copy(dir).multiplyScalar(7.5);
         this.damageEnemy(e, data.dmg, { heavy: true, launch: true, crit: true, from: pos, noKnock: true });
@@ -674,8 +718,8 @@ export class Game {
     this.ui.hitFlash();
     this.hitStop = 0.13;
     this.fovKick = 10;
-    this.audio.sfx('special');
-    if (hitAny) this.effects.light(center, { color: 0xff5a2e, intensity: 160, dur: 0.5 });
+    this.audio.sfx('specialHit', { dark: this.playerEntry.id !== 'mai', pan: this.panFor(pos) });
+    if (hitAny) this.effects.light(center, { color: theme.light ?? 0xff5a2e, intensity: 160, dur: 0.5 });
   }
 
   updateEnemies(dt) {
@@ -901,7 +945,7 @@ export class Game {
     this.effects.light(hitPos, { color: 0xff5a3a, intensity: crit ? 95 : 38, dur: 0.16 });
     this.addShake(crit ? 0.55 : 0.24);
     this.hitStop = Math.max(this.hitStop, crit ? 0.075 : 0.035);
-    this.audio.sfx(crit ? 'heavy' : 'hit', { power: crit ? 1.1 : 0.8 });
+    this.audio.sfx(crit ? 'heavy' : 'hit', { power: crit ? 1.1 : 0.8, pan: this.panFor(hitPos), crit });
     this.ui.damageNumber(hitPos, String(Math.round(dmg)), crit ? 'crit' : '');
     this.addCombo();
     this.addScore(Math.round(dmg * 11 * this.comboMult));
@@ -953,7 +997,7 @@ export class Game {
     this.effects.smoke(pos.clone().setY(0.4), { color: 0x9b7a8a, count: 6, spread: 1.6, dur: 1.3 });
     this.effects.flash(pos.clone().setY(1.1), { color: 0xffc27a, size: 2.2, dur: 0.25 });
     this.effects.light(pos.clone().setY(1.2), { color: 0xff3158, intensity: 70, dur: 0.3 });
-    this.audio.sfx('death');
+    this.audio.sfx('death', { pan: this.panFor(pos) });
     this.addScore(Math.round((e.boss ? 4800 : 280 + this.wave * 45) * this.comboMult));
     this.addMeter(e.boss ? 25 : 7);
     e.f.play(e.boss ? 'Stage_Dead' : 'Dead_A', { fade: 0.08, restart: true });
@@ -986,8 +1030,9 @@ export class Game {
       e.f.play('Dead_A', { fade: 0.1, restart: true });
       this.effects.smoke(e.f.root.position.clone().setY(0.5), { color: 0x805a7a, count: 5, spread: 1.3, dur: 1.2 });
       this.effects.sparkBurst(e.f.root.position.clone().setY(1.1), { count: 18, color: 0xff5a7a, power: 1, spread: 4 });
-      this.audio.sfx('death');
+      this.audio.sfx('death', { pan: this.panFor(e.f.root.position) });
     }
+    this.audio.sfx('bossDown');
     this.addScore(6000);
     this.audio.setIntensity(0.6);
   }
@@ -1012,7 +1057,7 @@ export class Game {
       p.play('Guard_Damage', { fade: 0.06, restart: true });
       this.effects.sparkBurst(ppos.clone().setY(1.1), { count: 16, color: 0x8fe8ff, power: 0.9, spread: 3.4, size: 0.3 });
       this.effects.flash(ppos.clone().setY(1.1), { color: 0x9fe7ff, size: 1.1, dur: 0.14 });
-      this.audio.sfx('guard');
+      this.audio.sfx('guard', { pan: this.panFor(ppos) });
       this.addShake(0.22);
       this.hitStop = Math.max(this.hitStop, 0.03);
       if (p.hp <= 0) this.playerDie();
@@ -1033,7 +1078,7 @@ export class Game {
     this.addShake(0.6);
     this.hitStop = Math.max(this.hitStop, 0.055);
     this.fovKick = Math.max(this.fovKick, 3.2);
-    this.audio.sfx('hit', { power: 1.2 });
+    this.audio.sfx('hit', { power: 1.2, pan: 0 });
     this.effects.sparkBurst(ppos.clone().setY(1.15), { count: 20, color: 0xff5a6a, power: 1.2, spread: 4.5, size: 0.34 });
     const dir = toSrc.clone().multiplyScalar(-1);
     p.vel.copy(dir).multiplyScalar(opts.heavy ? 7.2 : 4.5);
@@ -1065,7 +1110,7 @@ export class Game {
     this.ui.setHealth(0);
     this.ui.hideCombo();
     this.ui.slowmo(false);
-    this.audio.sfx('death');
+    this.audio.sfx('death', { power: 1.4 });
     this.addShake(0.9);
     this.ui.hitFlash();
     this.effects.sparkBurst(p.root.position.clone().setY(1.1), { count: 40, color: 0xff3158, power: 1.4, spread: 5, size: 0.4 });
@@ -1080,6 +1125,7 @@ export class Game {
     this.ui.slowmo(false);
     this.ui.setHigh(this.score);
     this.audio.setIntensity(0.25);
+    this.audio.sfx('gameover');
     this.audio.stopMusic();
   }
 
@@ -1123,6 +1169,11 @@ export class Game {
       cfg.boss ? 2.8 : 2.1
     );
     this.audio.setIntensity(cfg.boss ? 2 : n >= 3 ? 2 : 1);
+    const announce = () => {
+      if (this.state === 'playing') this.audio.sfx(cfg.boss ? 'boss' : 'wave', { wave: n });
+    };
+    if (delay > 0.25) setTimeout(announce, delay * 1000);
+    else announce();
   }
 
   updateWaveLogic(dt) {
@@ -1201,7 +1252,7 @@ export class Game {
     this.spawned++;
     this.effects.smoke(pos.clone().setY(0.2), { color: boss ? 0x8a4a52 : 0x6b5a7a, count: boss ? 12 : 7, spread: boss ? 2.2 : 1.3, dur: 1.2 });
     this.ringAt(pos, boss ? 0xffb347 : 0xff3158, boss ? 5.5 : 2.8);
-    this.audio.sfx('spawn');
+    this.audio.sfx('spawn', { pan: this.panFor(pos) });
     this.addShake(boss ? 0.55 : 0.16);
     this.ui.setWave(this.wave, 5, this.hostilesLeft());
     if (boss) {
@@ -1249,7 +1300,7 @@ export class Game {
     this.ui.hideCombo();
     this.ui.showBoss(false);
     this.ui.banner('WAVE CLEARED', `WAVE ${String(this.wave).padStart(2, '0')}`, `+${bonus} BONUS · HEALTH RESTORED`, 2.7);
-    this.audio.sfx('wave');
+    this.audio.sfx('waveClear');
     this.audio.setIntensity(0.55);
     this.effects.petalBurst(p.root.position.clone().setY(1), 24, 0xff4a6a);
     if (this.wave >= 5 && this.pendingVictory <= 0) this.pendingVictory = 1.2;
@@ -1277,12 +1328,17 @@ export class Game {
 
   addMeter(v) {
     const p = this.player;
-    p.meter = Math.min(100, p.meter + v);
+    p.meter = Math.min(100, p.meter + v * (p.meterGain ?? 1));
     this.ui.setMeter(p.meter);
   }
 
   addShake(v) {
     this.trauma = Math.min(1, this.trauma + v);
+  }
+
+  panFor(pos) {
+    const dx = pos.x - this.player.root.position.x;
+    return Math.max(-0.75, Math.min(0.75, dx / 7));
   }
 
   spawnPickup(pos, type) {
@@ -1328,7 +1384,7 @@ export class Game {
           this.addMeter(34);
           this.ui.toast('+34 SP');
         }
-        this.audio.sfx('pickup');
+        this.audio.sfx('pickup', { pan: this.panFor(it.group.position) });
         this.effects.sparkBurst(it.group.position.clone(), { count: 20, color: it.type === 'health' ? 0xff5570 : 0xf5c04a, power: 1.1, spread: 3.4, size: 0.32 });
         this.effects.flash(it.group.position.clone(), { color: it.type === 'health' ? 0xff5570 : 0xf5c04a, size: 1.5, dur: 0.2 });
         this.scene.remove(it.group);
