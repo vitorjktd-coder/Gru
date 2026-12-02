@@ -104,6 +104,7 @@ export class Game {
     f.entry = entry;
     f.power = entry.power ?? 1;
     f.meterGain = entry.meterGain ?? 1;
+    f.moves = entry.moves || null;
     f.specialMove = entry.special || {};
     f.play('Stage_Idle', { fade: 0, restart: true });
     f.meter = 0;
@@ -646,13 +647,16 @@ export class Game {
 
   startPlayerAttack(type, step = 0) {
     const p = this.player;
+    const moves = p.moves || null;
     let data;
     if (type === 'heavy') {
-      data = p.comboExpire > 0 && p.comboStep >= 2 ? FINISHER : HEAVY;
+      data = p.comboExpire > 0 && p.comboStep >= 2
+        ? (moves?.finisher || FINISHER)
+        : (moves?.heavy || HEAVY);
       p.comboStep = 0;
       p.comboExpire = 0;
     } else {
-      data = LIGHT_CHAIN[((step % 4) + 4) % 4];
+      data = (moves?.light || LIGHT_CHAIN)[((step % 4) + 4) % 4];
     }
     data = { ...data, dmg: Math.max(1, Math.round(data.dmg * (p.power ?? 1))) };
     p.state = 'attack';
@@ -1235,9 +1239,10 @@ export class Game {
     const tintPalette = boss ? [0xc08a34] : elite ? [0x6a48c8, 0x5838b0, 0x7a58d8] : [0x4358a6, 0x394c96, 0x4d62b0, 0x35478c];
     const tint = tintPalette[Math.floor(Math.random() * tintPalette.length)];
     const glow = boss ? 0x8a4a10 : elite ? 0x3a0e50 : 0x3c101c;
-    const scale = boss ? 1.34 : elite ? 1.1 : 0.97 + Math.random() * 0.05;
+    const scale = boss ? 1.2 : elite ? 1.1 : 0.97 + Math.random() * 0.05;
     const maxHp = boss ? cfg.hp : Math.round(cfg.hp * (elite ? 1.8 : 1) * (1 + (this.wave - 1) * 0.03));
-    const f = new Fighter(this.template, this.scene, {
+    const bossTemplate = boss ? (this.templates.empress || this.template) : this.template;
+    const f = new Fighter(bossTemplate, this.scene, {
       team: 'enemy',
       name: boss ? 'ShadowEmpress' : elite ? 'ShadowElite' : 'ShadowBlossom',
       maxHp,

@@ -1,0 +1,29 @@
+{
+  "uid": "b1cfb1d21cf1476eafcb7ea723fc27e2",
+  "name": "2B IK rigged",
+  "author": "kishiman",
+  "authorUrl": "https://sketchfab.com/kishiman",
+  "license": "CC Attribution",
+  "licenseUrl": null,
+  "modelUrl": "https://sketchfab.com/3d-models/none-b1cfb1d21cf1476eafcb7ea723fc27e2",
+  "thumbnailUrl": "https://media.sketchfab.com/models/b1cfb1d21cf1476eafcb7ea723fc27e2/thumbnails/b15b51e81cf44fb1adbbb32acfd3c7f4/40222f9cd0a841f8a1d4ee25b1ffa5fe.jpeg",
+  "glbBytes": 13796732,
+  "faceCount": 77127,
+  "vertexCount": 43731,
+  "textureCount": 11,
+  "textureMaxResolution": 2048,
+  "animationCount": 1,
+  "animations": [
+    {
+      "uid": "712bb3c81f044cc8bdb05b82f5f99a57",
+      "name": "Take 01",
+      "url": "https://media.sketchfab.com/models/b1cfb1d21cf1476eafcb7ea723fc27e2/650295654a5a4df5b31731a64a892296/animations/712bb3c81f044cc8bdb05b82f5f99a57.bin.gz",
+      "size": 237856,
+      "duration": 3.3,
+      "isLoop": false,
+      "isEnabled": true,
+      "createdAt": "2018-06-10T16:44:31.755570",
+      "updatedAt": "2019-10-14T14:22:35.863468"
+    }
+  ]
+}
