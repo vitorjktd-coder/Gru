@@ -5,7 +5,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { buildWorld } from './world.js';
-import { prepareTemplate, retargetClips, FIGHTER_PALETTES } from './character.js';
+import { prepareTemplate, FIGHTER_PALETTES } from './character.js';
+import { buildCharacterClips } from './animations.js';
 import { Effects } from './effects.js';
 import { AudioEngine } from './audio.js';
 import { UI } from './ui.js';
@@ -359,9 +360,9 @@ function ensureClips(tpl) {
   tpl.clips = [...byName.values()];
 }
 
-const loadProgress = { mai: 0, kage: 0 };
+const loadProgress = { mai: 0, kage: 0, empress: 0 };
 function updateLoadProgress() {
-  const frac = (loadProgress.mai + loadProgress.kage) / 2;
+  const frac = (loadProgress.mai + loadProgress.kage + loadProgress.empress) / 3;
   ui.setLoading(0.06 + frac * 0.56, `LOADING ROSTER · ${Math.round(frac * 100)}%`);
 }
 
@@ -376,19 +377,33 @@ function loadModel(url, key) {
   });
 }
 
-async function finishBoot(maiGltf, kageGltf) {
-  ui.setLoading(0.66, 'RETARGETING THE SECOND FIGHTER…');
-  const [maiTemplate, kageTemplate] = await Promise.all([
+async function finishBoot(maiGltf, kageGltf, empressGltf) {
+  ui.setLoading(0.66, 'TEACHING THE ROSTER THE COMBOS…');
+  const [maiTemplate, kageTemplate, empressTemplate] = await Promise.all([
     prepareTemplate(maiGltf, 1.72),
     prepareTemplate(kageGltf, 1.70, { palette: FIGHTER_PALETTES.kage }),
+    // 2B ships with two sheathed swords parented beside the skeleton. Remove
+    // only the baked backdrop, then pin the swords to her spine bone so they
+    // travel with the procedural animation and leave the body height intact.
+    prepareTemplate(empressGltf, 1.72, {
+      hide: [/^Plane/],
+      attach: [{ match: /^Sword_Edge/, bone: /DEF-spine/i, scale: 0.62 }],
+      measureSkip: /^(Sword|Object00)/,
+    }),
   ]);
-  kageTemplate.clips = retargetClips(maiTemplate, kageTemplate);
+  // Mai keeps her motion-captured clips. Kage and the Shadow Empress get
+  // bespoke procedural move sets authored on their own skeletons.
+  buildCharacterClips(kageTemplate, 'kage');
+  buildCharacterClips(empressTemplate, 'empress');
   ensureClips(kageTemplate);
-  // Both source rigs are authored facing +Z, so facing and camera framing are
+  ensureClips(empressTemplate);
+  // All source rigs are authored facing +Z, so facing and camera framing are
   // already in Mai's convention.
   kageTemplate.modelYaw = 0;
+  empressTemplate.modelYaw = 0;
   templates.mai = maiTemplate;
   templates.kage = kageTemplate;
+  templates.empress = empressTemplate;
   template = maiTemplate;
 
   ui.setLoading(0.82, 'TEACHING THE ROSTER THE COMBOS…');
@@ -431,9 +446,10 @@ async function finishBoot(maiGltf, kageGltf) {
 Promise.all([
   loadModel('./public/models/mai_ready.glb', 'mai'),
   loadModel('./public/models/fighter.glb', 'kage'),
-]).then(([maiGltf, kageGltf]) => {
+  loadModel('./public/models/2b_ready.glb', 'empress'),
+]).then(([maiGltf, kageGltf, empressGltf]) => {
   ui.setLoading(0.62, 'INKING THE NIGHT MARKET…');
-  finishBoot(maiGltf, kageGltf).catch((err) => {
+  finishBoot(maiGltf, kageGltf, empressGltf).catch((err) => {
     console.error(err);
     ui.setLoading(0.82, 'MODEL PREPARATION FAILED');
     document.getElementById('load-status').textContent = String(err && err.message ? err.message : err);
@@ -495,6 +511,8 @@ function updateSelectCards() {
   if (current) current.textContent = entry.name;
   const titleFighter = $('title-fighter');
   if (titleFighter) titleFighter.textContent = entry.name;
+  const titleAnim = $('title-anim');
+  if (titleAnim) titleAnim.textContent = entry.anim || '';
   const side = $('title-side-style');
   if (side) side.textContent = `${entry.style} · ${entry.specialName}`;
 }

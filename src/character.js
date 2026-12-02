@@ -388,6 +388,46 @@ function drawHealth(bar, frac, color = '#ff3158') {
 export async function prepareTemplate(gltf, targetHeight = 1.72, opts = {}) {
   const model = gltf.scene;
   const palette = opts.palette || null;
+  const hidden = opts.hide || [];
+  const doomed = [];
+  model.traverse((o) => {
+    if (o !== model && hidden.some((re) => re.test(o.name || ''))) doomed.push(o);
+  });
+  // Remove baked backdrops and other meshes that must not ship with the model.
+  for (const o of doomed) o.removeFromParent();
+  model.updateMatrixWorld(true);
+
+  // Some rigs ship props as siblings of the skeleton instead of skinned to a
+  // bone. Re-parent those onto a bone so they travel with the body animation.
+  for (const spec of opts.attach || []) {
+    let bone = null;
+    const props = [];
+    model.traverse((o) => {
+      if (!bone && o.isBone && spec.bone.test(o.name || '')) bone = o;
+      if (o !== model && spec.match.test(o.name || '')) props.push(o);
+    });
+    if (!bone) continue;
+    for (const prop of props) {
+      if (!prop.parent || prop.parent === bone) continue;
+      bone.attach(prop);
+      if (spec.scale) prop.scale.multiplyScalar(spec.scale);
+    }
+  }
+
+  // Measure the body only when a prop would otherwise inflate the height.
+  const measureSkip = opts.measureSkip || null;
+  const measure = () => {
+    model.updateMatrixWorld(true);
+    if (!measureSkip) return new THREE.Box3().setFromObject(model);
+    const box = new THREE.Box3();
+    model.traverse((o) => {
+      if (!(o.isMesh || o.isSkinnedMesh)) return;
+      if (measureSkip.test(o.name || '')) return;
+      box.union(new THREE.Box3().setFromObject(o));
+    });
+    return box;
+  };
+
   // Hide the baked ground-shadow card that ships with this model.
   model.traverse((o) => {
     if (o.name && /shadow/i.test(o.name)) o.visible = false;
@@ -408,12 +448,12 @@ export async function prepareTemplate(gltf, targetHeight = 1.72, opts = {}) {
     }
   });
   model.updateMatrixWorld(true);
-  let box = new THREE.Box3().setFromObject(model);
+  let box = measure();
   const h = Math.max(0.001, box.max.y - box.min.y);
   const s = targetHeight / h;
   model.scale.multiplyScalar(s);
   model.updateMatrixWorld(true);
-  box = new THREE.Box3().setFromObject(model);
+  box = measure();
   model.position.x -= (box.min.x + box.max.x) / 2;
   model.position.z -= (box.min.z + box.max.z) / 2;
   model.position.y -= box.min.y;
