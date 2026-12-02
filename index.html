@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#090b0b" />
+  <meta name="description" content="GHOSTLINE: Sniper Protocol — a tactical 3D sniper game built with Three.js." />
+  <title>GHOSTLINE — Sniper Protocol</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23090b0b'/%3E%3Ccircle cx='32' cy='32' r='17' fill='none' stroke='%23e6a847' stroke-width='3'/%3E%3Cpath d='M32 7v13M32 44v13M7 32h13M44 32h13' stroke='%23e6a847' stroke-width='3'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="game-canvas" aria-label="3D game view"></canvas>
+
+    <div id="screen-fx">
+      <div id="vignette"></div>
+      <div id="damage-vignette"></div>
+      <div id="flash-fx"></div>
+      <div id="grain"></div>
+      <div id="letterbox"><span class="lb-top"></span><span class="lb-bottom"></span></div>
+    </div>
+
+    <section id="loading" class="screen loading-screen">
+      <div class="loading-mark">
+        <div class="cross-lines"><i></i><i></i></div>
+        <div class="load-title">GHOSTLINE</div>
+        <div class="load-sub">INITIALIZING OPTICS</div>
+        <div class="load-bar"><span id="load-fill"></span></div>
+        <div class="load-status" id="load-status">CALIBRATING BALLISTIC SOLVER</div>
+      </div>
+    </section>
+
+    <section id="main-menu" class="screen menu-screen hidden">
+      <div class="menu-scrim"></div>
+      <header class="menu-top">
+        <div class="brand-lockup">
+          <div class="brand-cross"><i></i><i></i></div>
+          <div>
+            <div class="brand-name">GHOSTLINE</div>
+            <div class="brand-sub">TACTICAL OVERWATCH // CLEARANCE OMEGA</div>
+          </div>
+        </div>
+        <div class="top-meta">
+          <div class="live-dot"><span></span> SATELLITE LINK</div>
+          <div class="clock" id="menu-clock">04:12:08 ZULU</div>
+        </div>
+      </header>
+
+      <div class="menu-layout">
+        <div class="hero-panel">
+          <div class="eyebrow"><span class="rule"></span> CLASSIFIED / EYES ONLY <span class="clearance">ULTRA</span></div>
+          <h1 class="game-title">GHOST<span>LINE</span></h1>
+          <div class="game-subtitle">SNIPER PROTOCOL</div>
+          <p class="game-blurb">One shot. One decision. No second chances.<br />Hunt high-value targets across a living alpine warzone.</p>
+
+          <div class="menu-actions">
+            <button id="btn-start" class="btn btn-primary"><span class="btn-arrow">▸</span> Start Game</button>
+            <button id="btn-armory" class="btn">Armory</button>
+            <button id="btn-settings" class="btn">Settings</button>
+          </div>
+
+          <div class="agent-card">
+            <div class="agent-rank">
+              <span class="micro-label">OPERATOR</span>
+              <strong id="menu-rank">RECRUIT</strong>
+              <span id="menu-rank-num">RANK 01</span>
+            </div>
+            <div class="xp-wrap">
+              <div class="xp-line"><span id="menu-xp-fill"></span></div>
+              <div class="xp-meta"><span id="menu-xp">0 XP</span><span id="menu-next">450 TO NEXT</span></div>
+            </div>
+            <div class="agent-stats">
+              <div><b id="menu-kills">0</b><span>CONFIRMED</span></div>
+              <div><b id="menu-headshots">0</b><span>HEADSHOTS</span></div>
+              <div><b id="menu-longest">0 M</b><span>LONGEST</span></div>
+            </div>
+          </div>
+
+          <div class="menu-hint">
+            <span><kbd>WASD</kbd> MOVE</span><span><kbd>RMB</kbd> AIM</span><span><kbd>LMB</kbd> FIRE</span><span><kbd>R</kbd> RELOAD</span>
+          </div>
+        </div>
+
+        <aside class="dossier-panel">
+          <div class="panel-head">
+            <span>MISSION SELECT</span>
+            <span class="panel-code">OPS / 03</span>
+          </div>
+          <div id="mission-list" class="mission-list"></div>
+          <div class="dossier-body">
+            <div class="dossier-map">
+              <canvas id="menu-map" width="420" height="200"></canvas>
+              <div class="map-grid"></div>
+              <div class="map-label" id="map-label">SECTOR 04 // KARST VALLEY</div>
+              <div class="map-coords" id="map-coords">46°21' N / 13°42' E</div>
+              <div class="map-scan"></div>
+            </div>
+            <div class="dossier-title-row">
+              <div>
+                <div class="micro-label" id="dossier-code">OPERATION NIGHTINGALE</div>
+                <h2 id="dossier-name">SILENT DAWN</h2>
+              </div>
+              <div class="difficulty-tag" id="dossier-difficulty">RECOMMENDED</div>
+            </div>
+            <p id="dossier-desc" class="dossier-desc"></p>
+            <div class="dossier-grid">
+              <div><span>REGION</span><b id="dossier-region">KARST VALLEY</b></div>
+              <div><span>LOCAL TIME</span><b id="dossier-time">05:40</b></div>
+              <div><span>WEATHER</span><b id="dossier-weather">DAWN / MIST</b></div>
+              <div><span>THREAT</span><b id="dossier-threat">MODERATE</b></div>
+              <div><span>HOSTILES</span><b id="dossier-enemies">13</b></div>
+              <div><span>PAYLOAD</span><b id="dossier-xp">1200 XP</b></div>
+            </div>
+            <div class="loadout-strip">
+              <div class="loadout-label">ACTIVE LOADOUT</div>
+              <div class="loadout-rifle"><span id="loadout-rifle">M24 SWS</span><em id="loadout-scope">FIELD 4–8×</em></div>
+              <div class="loadout-skin" id="loadout-skin">OLIVE DRAB</div>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <footer class="menu-footer">
+        <span>GHOSTLINE FIELD PROTOCOL // BUILD 1.0.4</span>
+        <span class="footer-mid">THREE.JS / WEBGL // 60 FPS TARGET</span>
+        <span>HEADPHONES RECOMMENDED</span>
+      </footer>
+    </section>
+
+    <section id="hud" class="screen hud hidden">
+      <div class="hud-top">
+        <div class="objective-card">
+          <div class="obj-kicker"><span class="live-dot small"><span></span></span> ACTIVE OPERATION</div>
+          <div class="obj-mission" id="hud-mission-name">SILENT DAWN</div>
+          <div class="obj-list" id="objective-list"></div>
+        </div>
+
+        <div class="compass-wrap">
+          <canvas id="compass" width="640" height="48"></canvas>
+          <div class="compass-needle"></div>
+          <div class="heading-readout"><span id="heading">000</span>°</div>
+        </div>
+
+        <div class="hud-top-right">
+          <div class="mission-meta">
+            <span id="hud-time">05:40</span>
+            <span id="hud-weather">DAWN / MIST</span>
+            <span id="fps">60 FPS</span>
+          </div>
+          <div class="minimap-shell">
+            <canvas id="minimap" width="360" height="360"></canvas>
+            <div class="minimap-ring"></div>
+            <div class="map-n">N</div>
+            <div class="minimap-coord" id="minimap-coord">46.21 / 13.42</div>
+          </div>
+          <button id="btn-pause" class="icon-btn pause-btn" aria-label="Pause">Ⅱ</button>
+        </div>
+      </div>
+
+      <div id="threat-meter" class="threat-meter">
+        <div class="eye-icon"><span></span></div>
+        <div class="threat-copy"><span id="threat-label">UNDETECTED</span><div class="threat-bars" id="threat-bars"></div></div>
+      </div>
+
+      <div id="notification-feed" class="notification-feed"></div>
+      <div id="kill-banner" class="kill-banner"></div>
+      <div id="killcam-caption" class="killcam-caption hidden">
+        <span class="kc-kicker">BALLISTIC CAMERA // 0.08×</span>
+        <strong id="kc-title">CRITICAL SHOT</strong>
+        <span id="kc-sub">248 M · HEADSHOT</span>
+        <div class="kc-line"><i></i></div>
+      </div>
+
+      <div id="interaction-prompt" class="interaction-prompt hidden">
+        <div class="interact-key">F</div>
+        <div class="interact-copy"><span id="interact-label">RECOVER INTEL</span><small>HOLD TO INTERACT</small></div>
+        <div class="interact-progress"><span id="interact-fill"></span></div>
+      </div>
+
+      <div id="crosshair" class="crosshair">
+        <i class="ch top"></i><i class="ch bottom"></i><i class="ch left"></i><i class="ch right"></i><span class="ch-dot"></span>
+      </div>
+      <div id="hitmarker" class="hitmarker"><i></i><i></i><i></i><i></i></div>
+
+      <div class="weapon-hud">
+        <div class="weapon-name"><span id="weapon-name">M24 SWS</span><em id="weapon-caliber">7.62 × 51 MM</em></div>
+        <div class="ammo-row"><span id="ammo">05</span><span class="ammo-div">/</span><span id="ammo-mag">20</span><em>ROUNDS</em></div>
+        <div class="weapon-state" id="weapon-state"><span class="state-led"></span><span id="weapon-state-text">READY</span><span id="bolt-state">BOLT</span></div>
+        <div class="reload-bar"><span id="reload-fill"></span></div>
+      </div>
+
+      <div class="player-hud">
+        <div class="stance-row">
+          <div id="stance-icon" class="stance-icon">STANDING</div>
+          <div class="status-bars">
+            <div class="status-bar health"><span id="health-fill"></span><i></i></div>
+            <div class="status-bar stamina"><span id="stamina-fill"></span><i></i></div>
+          </div>
+          <div class="health-number" id="health-number">100</div>
+        </div>
+        <div class="player-tags"><span id="stealth-tag">STEALTH</span><span id="range-tag">-- M</span></div>
+      </div>
+
+      <div class="scope-overlay hidden" id="scope-overlay">
+        <div class="scope-mask"></div>
+        <div class="scope-lens">
+          <svg class="scope-reticle" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid meet">
+            <g class="reticle-lines">
+              <line x1="500" y1="150" x2="500" y2="420" />
+              <line x1="500" y1="580" x2="500" y2="850" />
+              <line x1="150" y1="500" x2="420" y2="500" />
+              <line x1="580" y1="500" x2="850" y2="500" />
+              <line x1="500" y1="500" x2="500" y2="560" class="thick" />
+              <line x1="430" y1="500" x2="470" y2="500" class="thick" />
+              <line x1="530" y1="500" x2="570" y2="500" class="thick" />
+            </g>
+            <g class="mil-dots">
+              <circle cx="500" cy="590" r="4" /><circle cx="500" cy="640" r="4" /><circle cx="500" cy="690" r="4" /><circle cx="500" cy="740" r="4" />
+              <circle cx="460" cy="500" r="4" /><circle cx="420" cy="500" r="4" /><circle cx="380" cy="500" r="4" />
+              <circle cx="540" cy="500" r="4" /><circle cx="580" cy="500" r="4" /><circle cx="620" cy="500" r="4" />
+              <circle cx="500" cy="410" r="3" /><circle cx="500" cy="360" r="3" /><circle cx="500" cy="310" r="3" />
+            </g>
+            <g class="reticle-marks">
+              <text x="510" y="642">2</text><text x="510" y="692">4</text><text x="510" y="742">6</text><text x="510" y="792">8</text>
+              <path d="M 500 500 m -38 -38 l 12 0 l 0 12 M 500 500 m 38 -38 l -12 0 l 0 12 M 500 500 m -38 38 l 12 0 l 0 -12 M 500 500 m 38 38 l -12 0 l 0 -12" />
+            </g>
+          </svg>
+          <div class="scope-readout top-left"><span>MIL-DOT</span><b id="scope-zoom">6.0×</b><span>AMMO</span><b id="scope-ammo">05 / 05</b></div>
+          <div class="scope-readout top-right"><span>RANGE</span><b id="scope-range">--- M</b></div>
+          <div class="scope-readout bottom-left"><span>WIND</span><b id="scope-wind">2.1 M/S</b></div>
+          <div class="scope-readout bottom-right"><span>ZERO</span><b id="scope-zero">250 M</b></div>
+          <div class="scope-brand">GHOSTLINE OPTICS // <span id="scope-name">FIELD 4–8×</span></div>
+          <div class="scope-wind-arrow" id="scope-wind-arrow">➤</div>
+          <div class="scope-lens-ring"></div>
+        </div>
+      </div>
+
+      <div class="mobile-controls" id="mobile-controls">
+        <div class="look-zone" id="look-zone"></div>
+        <div class="joystick" id="joystick"><div class="joystick-ring"></div><div class="joystick-knob" id="joystick-knob"></div></div>
+        <div class="mobile-actions">
+          <button class="mbtn mbtn-small aim" id="btn-mobile-aim">AIM</button>
+          <button class="mbtn mbtn-small" id="btn-mobile-steady">STEADY</button>
+          <button class="mbtn fire" id="btn-mobile-fire">FIRE</button>
+          <button class="mbtn mbtn-small" id="btn-mobile-reload">RELOAD</button>
+          <button class="mbtn mbtn-small" id="btn-mobile-crouch">CROUCH</button>
+          <button class="mbtn mbtn-small" id="btn-mobile-interact">USE</button>
+        </div>
+        <div class="mobile-zoom">
+          <button id="btn-zoom-in" class="zbtn">+</button>
+          <span id="mobile-zoom-val">6×</span>
+          <button id="btn-zoom-out" class="zbtn">−</button>
+        </div>
+      </div>
+
+      <div class="desktop-hint" id="desktop-hint">
+        <span class="hint-pulse"></span> CLICK TO ENABLE MOUSE AIM <b>ESC</b> PAUSE
+      </div>
+      <div id="tutorial-toast" class="tutorial-toast">
+        <span class="tut-title">FIELD PROTOCOL</span>
+        <span id="tutorial-text">WASD to move · Right mouse to scope · Left mouse to fire · R to reload · F to interact</span>
+      </div>
+    </section>
+
+    <section id="pause-menu" class="screen modal-screen hidden">
+      <div class="modal-scrim"></div>
+      <div class="modal pause-modal">
+        <div class="modal-topline"><span>OPERATION PAUSED</span><span id="pause-mission">SILENT DAWN</span></div>
+        <h2>TACTICAL HOLD</h2>
+        <p class="modal-sub">The valley waits. Re-arm, adjust optics, or return to the fight.</p>
+        <div class="pause-actions">
+          <button id="btn-resume" class="btn btn-primary">Resume Operation</button>
+          <button id="btn-pause-armory" class="btn">Armory</button>
+          <button id="btn-pause-settings" class="btn">Settings</button>
+          <button id="btn-restart" class="btn">Restart Mission</button>
+          <button id="btn-quit" class="btn btn-danger">Abort to Command</button>
+        </div>
+        <div class="pause-stats" id="pause-stats"></div>
+      </div>
+    </section>
+
+    <section id="armory-menu" class="screen modal-screen hidden">
+      <div class="modal-scrim"></div>
+      <div class="modal armory-modal">
+        <div class="modal-topline"><span>FIELD ARMORY // LOADOUT</span><button class="close-btn" id="btn-armory-close">✕</button></div>
+        <div class="armory-head">
+          <div><div class="micro-label">CLEARANCE-CONTROLLED</div><h2>WEAPON SYSTEM</h2></div>
+          <div class="armory-tabs">
+            <button class="active" data-tab="rifle">RIFLES</button>
+            <button data-tab="scope">OPTICS</button>
+            <button data-tab="skin">CAMO</button>
+          </div>
+        </div>
+        <div class="armory-body">
+          <div id="armory-grid" class="armory-grid"></div>
+          <aside class="armory-detail" id="armory-detail"></aside>
+        </div>
+        <div class="armory-footer">
+          <div class="loadout-preview"><span>ACTIVE</span><b id="armory-active-rifle">M24 SWS</b><em id="armory-active-optic">FIELD 4–8×</em><i id="armory-active-skin">OLIVE DRAB</i></div>
+          <button id="btn-armory-deploy" class="btn btn-primary">Equip &amp; Close</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="settings-menu" class="screen modal-screen hidden">
+      <div class="modal-scrim"></div>
+      <div class="modal settings-modal">
+        <div class="modal-topline"><span>SYSTEM CONFIGURATION</span><button class="close-btn" id="btn-settings-close">✕</button></div>
+        <div class="settings-head"><div class="micro-label">OPERATOR PREFERENCES</div><h2>SETTINGS</h2></div>
+        <div class="settings-grid">
+          <div class="setting-row">
+            <label>Mouse / Touch Sensitivity <output id="sens-value">1.00</output></label>
+            <input id="setting-sensitivity" type="range" min="0.25" max="2" step="0.05" value="1" />
+            <small>Lower values give finer control at high magnification.</small>
+          </div>
+          <div class="setting-row">
+            <label>Graphics Quality</label>
+            <div class="segmented" id="quality-control">
+              <button data-quality="low">LOW</button><button data-quality="medium">MEDIUM</button><button data-quality="high">HIGH</button>
+            </div>
+            <small>Quality changes apply immediately where possible and on next deployment for vegetation density.</small>
+          </div>
+          <div class="setting-row">
+            <label>Master Volume <output id="volume-value">72%</output></label>
+            <input id="setting-volume" type="range" min="0" max="1" step="0.02" value="0.72" />
+          </div>
+          <div class="setting-row toggles">
+            <label class="toggle-row"><span>Invert Vertical Look</span><input id="setting-invert" type="checkbox" /><i></i></label>
+            <label class="toggle-row"><span>Tap Aim (Mobile)</span><input id="setting-aimtoggle" type="checkbox" checked /><i></i></label>
+            <label class="toggle-row"><span>Show Control Hints</span><input id="setting-tutorial" type="checkbox" checked /><i></i></label>
+          </div>
+          <div class="setting-row perf-readout">
+            <span>LIVE PERFORMANCE</span><b id="settings-fps">-- FPS</b><em id="settings-renderer">WEBGL 2 / ADAPTIVE</em>
+          </div>
+        </div>
+        <div class="settings-footer">
+          <button id="btn-reset-settings" class="btn btn-quiet">Reset Defaults</button>
+          <button id="btn-settings-apply" class="btn btn-primary">Apply Settings</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="debrief" class="screen modal-screen hidden">
+      <div class="modal-scrim"></div>
+      <div class="modal debrief-modal">
+        <div class="debrief-stamp" id="debrief-stamp">MISSION COMPLETE</div>
+        <div class="debrief-head">
+          <div><div class="micro-label" id="debrief-code">OPERATION NIGHTINGALE</div><h2 id="debrief-name">SILENT DAWN</h2></div>
+          <div class="stars" id="debrief-stars"><span>★</span><span>★</span><span>★</span></div>
+        </div>
+        <p class="debrief-sub" id="debrief-sub">The valley is quiet again. Command has the ledger. WELL DONE, GHOST.</p>
+        <div class="debrief-grid">
+          <div class="debrief-stat"><span>KILLS</span><b id="deb-kills">0</b><small id="deb-headshots">0 headshots</small></div>
+          <div class="debrief-stat"><span>ACCURACY</span><b id="deb-accuracy">0%</b><small id="deb-shots">0 / 0 shots</small></div>
+          <div class="debrief-stat"><span>LONGEST SHOT</span><b id="deb-longest">0 M</b><small>BALLISTIC RECORD</small></div>
+          <div class="debrief-stat"><span>TIME</span><b id="deb-time">00:00</b><small id="deb-alerts">0 ALERTS</small></div>
+          <div class="debrief-reward">
+            <span>MISSION XP</span><b id="deb-xp">+1200</b>
+            <div class="xp-line large"><span id="deb-xp-fill"></span></div>
+            <small id="deb-rankup">RANK PROGRESS</small>
+          </div>
+        </div>
+        <div class="debrief-actions">
+          <button id="btn-next-mission" class="btn btn-primary">Next Operation ▸</button>
+          <button id="btn-replay" class="btn">Replay</button>
+          <button id="btn-debrief-command" class="btn btn-quiet">Command</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="fail-screen" class="screen modal-screen hidden">
+      <div class="modal-scrim fail"></div>
+      <div class="modal fail-modal">
+        <div class="fail-mark">KIA</div>
+        <div class="micro-label">SIGNAL LOST // OPERATOR DOWN</div>
+        <h2>MISSION FAILED</h2>
+        <p id="fail-reason" class="modal-sub">You were compromised and eliminated. The valley remembers.</p>
+        <div class="fail-actions">
+          <button id="btn-retry" class="btn btn-primary">Retry Operation</button>
+          <button id="btn-fail-command" class="btn">Return to Command</button>
+        </div>
+      </div>
+    </section>
+
+    <div id="orientation-hint" class="orientation-hint hidden">
+      <div class="rotate-icon">↻</div>
+      <div><b>ROTATE DEVICE</b><span>Landscape gives the best field of view.</span></div>
+    </div>
+
+    <div id="toast-layer" class="toast-layer"></div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
