@@ -14,7 +14,6 @@ import { Game } from './game.js';
 const canvas = document.getElementById('scene');
 const query = new URLSearchParams(location.search);
 const isCoarse = window.matchMedia('(pointer: coarse)').matches || query.has('touch');
-const forcedQuality = (query.get('quality') || '').toLowerCase();
 
 // ------------------------------------------------------------------ renderer
 let renderer;
@@ -56,14 +55,62 @@ const QUALITY = {
   },
 };
 
-const initialTier = QUALITY[forcedQuality]
-  ? forcedQuality
-  : softwareGPU ? 'low' : isCoarse ? 'medium' : 'high';
+// ------------------------------------------------------------------ graphics settings
+const SETTINGS_KEY = 'crimson-lotus-graphics-v1';
+const LEVELS = ['auto', 'low', 'medium', 'high'];
+const DEFAULT_SETTINGS = { quality: 'auto', resolution: 'auto', effects: 'auto', textures: 'auto' };
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+// Effects override only the expensive lighting / post / particle budget.
+const EFFECT_LEVELS = {
+  low: { shadows: false, shadowSize: 512, bloom: false, pointLights: 1, fxLights: 0, fxScale: 0.45 },
+  medium: { shadows: true, shadowSize: 1024, bloom: true, pointLights: 3, fxLights: 2, fxScale: 0.8 },
+  high: { shadows: true, shadowSize: 1024, bloom: true, pointLights: 5, fxLights: 4, fxScale: 1 },
+};
+
+function loadSettings() {
+  const s = { ...DEFAULT_SETTINGS };
+  try {
+    const parsed = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null');
+    if (parsed && typeof parsed === 'object') {
+      for (const key of ['quality', 'effects', 'textures']) {
+        if (LEVELS.includes(parsed[key])) s[key] = parsed[key];
+      }
+      if (parsed.resolution === 'auto') s.resolution = 'auto';
+      else if (Number.isFinite(Number(parsed.resolution))) {
+        s.resolution = clamp(Math.round(Number(parsed.resolution) / 5) * 5, 50, 150);
+      }
+    }
+  } catch {}
+  return s;
+}
+
+const settings = loadSettings();
+
+// URL overrides stay in memory so shareable links and tests do not rewrite saved prefs.
+const qQuality = (query.get('quality') || '').toLowerCase();
+if (LEVELS.includes(qQuality) && qQuality !== 'auto') settings.quality = qQuality;
+const qEffects = (query.get('effects') || '').toLowerCase();
+if (LEVELS.includes(qEffects) && qEffects !== 'auto') settings.effects = qEffects;
+const qTextures = (query.get('textures') || '').toLowerCase();
+if (LEVELS.includes(qTextures) && qTextures !== 'auto') settings.textures = qTextures;
+const qRes = (query.get('res') || '').toLowerCase();
+if (qRes === 'auto') settings.resolution = 'auto';
+else if (qRes && Number.isFinite(Number(qRes))) {
+  settings.resolution = clamp(Math.round(Number(qRes) / 5) * 5, 50, 150);
+}
+
+function saveSettings() {
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch {}
+}
+
+const detectedTier = softwareGPU ? 'low' : isCoarse ? 'medium' : 'high';
+const initialTier = detectedTier;
 const quality = {
   tier: initialTier,
+  autoTier: initialTier,
   gpu: gpuName,
   software: softwareGPU,
-  forced: !!QUALITY[forcedQuality],
   fixed: query.has('fixed'),
   pixelRatio: 1,
   maxPR: 1,
@@ -112,8 +159,14 @@ const effects = new Effects(scene, world);
 const audio = new AudioEngine();
 const ui = new UI(camera);
 
-function setResolution(pr) {
-  pixelRatio = Math.max(0.5, Math.min(pr, quality.maxPR));
+function manualPixelRatio() {
+  const pct = Number(settings.resolution);
+  return clamp((Number.isFinite(pct) ? pct : 100) / 100, 0.5, 1.5);
+}
+
+function setResolution(pr, manual = false) {
+  const cap = manual ? 1.5 : quality.maxPR;
+  pixelRatio = clamp(pr, 0.5, cap);
   quality.pixelRatio = pixelRatio;
   renderer.setPixelRatio(pixelRatio);
   composer.setPixelRatio(pixelRatio);
@@ -121,14 +174,101 @@ function setResolution(pr) {
   if (world.glowBatch) world.glowBatch.setViewport(renderer.domElement.height, camera);
 }
 
-function applyQuality(tier) {
-  const cfg = QUALITY[tier] || QUALITY.medium;
-  quality.tier = tier;
+function applyResolution() {
+  if (settings.resolution === 'auto') setResolution(prForTier(quality.tier));
+  else setResolution(manualPixelRatio(), true);
+  updateSettingsInfo();
+}
+
+function effectsForTier(tier) {
+  return settings.effects === 'auto' ? tier : settings.effects;
+}
+
+function texturesForTier(tier) {
+  return settings.textures === 'auto' ? tier : settings.textures;
+}
+
+function effectiveConfig() {
+  const base = QUALITY[quality.tier] || QUALITY.medium;
+  return { ...base, ...EFFECT_LEVELS[effectsForTier(quality.tier)] };
+}
+
+// Texture tier: anisotropy + mipmaps. Only touch real image textures; render
+// targets, PMREM environment maps and compressed data are left alone.
+const textureLevels = new WeakMap();
+
+function applyTextureQuality() {
+  const level = texturesForTier(quality.tier);
+  const maxAniso = Math.min(16, renderer.capabilities.getMaxAnisotropy());
+  const aniso = level === 'low' ? 1 : level === 'medium' ? Math.min(4, maxAniso) : maxAniso;
+  // Keep mipmaps at every tier (they prevent shimmer and cache misses) but
+  // spend less on trilinear blending and anisotropy when textures are LOW.
+  const minFilter = level === 'low' ? THREE.LinearMipmapNearestFilter : THREE.LinearMipmapLinearFilter;
+  const seen = new Set();
+
+  const tune = (tex) => {
+    if (!tex || !tex.isTexture || seen.has(tex)) return;
+    seen.add(tex);
+    if (tex.isRenderTargetTexture || tex.isDepthTexture || tex.isCompressedTexture) return;
+    if (tex.mapping === THREE.EquirectangularReflectionMapping || tex.mapping === THREE.CubeUVReflectionMapping) return;
+    if (textureLevels.get(tex) === level) return;
+    textureLevels.set(tex, level);
+    tex.anisotropy = aniso;
+    tex.generateMipmaps = true;
+    tex.minFilter = minFilter;
+    tex.magFilter = THREE.LinearFilter;
+    // Anisotropy/filter changes are sampler state, so re-upload once per level.
+    tex.needsUpdate = true;
+  };
+
+  scene.traverse((obj) => {
+    const mats = Array.isArray(obj.material) ? obj.material : obj.material ? [obj.material] : [];
+    for (const mat of mats) {
+      for (const key of Object.keys(mat)) {
+        const value = mat[key];
+        if (value && value.isTexture) tune(value);
+      }
+    }
+  });
+}
+
+function updateSettingsInfo() {
+  for (const btn of document.querySelectorAll('.seg [data-setting]')) {
+    const active = String(settings[btn.dataset.setting]) === btn.dataset.value;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  }
+  const slider = document.getElementById('res-slider');
+  const autoBtn = document.getElementById('btn-res-auto');
+  const info = document.getElementById('res-info');
+  if (!slider || !autoBtn || !info) return;
+  const auto = settings.resolution === 'auto';
+  slider.disabled = auto;
+  slider.value = String(auto ? 100 : settings.resolution);
+  autoBtn.classList.toggle('active', auto);
+  const w = Math.round(window.innerWidth * pixelRatio);
+  const h = Math.round(window.innerHeight * pixelRatio);
+  info.textContent = auto
+    ? `AUTO · ${Math.round(pixelRatio * 100)}% · ${w}×${h}`
+    : `${settings.resolution}% · ${w}×${h}`;
+  const note = document.getElementById('settings-note');
+  if (note) {
+    note.textContent =
+      `QUALITY ${quality.tier.toUpperCase()} · EFFECTS ${effectsForTier(quality.tier).toUpperCase()} · ` +
+      `TEXTURES ${texturesForTier(quality.tier).toUpperCase()} · APPLIES IMMEDIATELY`;
+  }
+}
+
+function applyConfig() {
+  quality.tier = settings.quality === 'auto' ? quality.autoTier : settings.quality;
+  const cfg = effectiveConfig();
   quality.maxPR = Math.min(
     cfg.pr,
     Math.sqrt(cfg.maxPixels / Math.max(1, window.innerWidth * window.innerHeight))
   );
-  setResolution(Math.min(pixelRatio, quality.maxPR));
+
+  applyResolution();
+
   renderer.shadowMap.enabled = cfg.shadows;
   renderer.shadowMap.needsUpdate = cfg.shadows;
   quality.shadowEvery = cfg.shadows ? 2 : 0;
@@ -145,13 +285,26 @@ function applyQuality(tier) {
   }
 
   bloom.enabled = cfg.bloom;
-  if (world.setQuality) world.setQuality(tier, cfg);
-  if (effects.setQuality) effects.setQuality(tier, cfg);
+  if (world.setQuality) world.setQuality(quality.tier, cfg);
+  if (effects.setQuality) effects.setQuality(quality.tier, cfg);
+  applyTextureQuality();
+  updateSettingsInfo();
   window.__quality = quality;
 }
 
-applyQuality(initialTier);
+function applyQuality(tier) {
+  quality.autoTier = QUALITY[tier] ? tier : 'medium';
+  if (settings.quality !== 'auto') {
+    settings.quality = quality.autoTier;
+    saveSettings();
+  }
+  applyConfig();
+}
+
+applyConfig();
 window.__quality = quality;
+window.__graphicsSettings = settings;
+window.__applyConfig = applyConfig;
 window.__setQuality = applyQuality;
 window.__setResolution = setResolution;
 
@@ -184,6 +337,8 @@ function finishBoot(gltf) {
     window.__bloom = bloom;
     game.placePreview();
     game.state = 'title';
+    // The fighter's GLB textures load after the first config pass, so tune them too.
+    applyTextureQuality();
 
     ui.setLoading(1, 'READY');
     setTimeout(() => {
@@ -233,8 +388,12 @@ function unlockAudio() {
   }).catch(() => {});
 }
 
+let settingsOpen = false;
+let settingsReturn = 'title';
+
 function beginRun() {
   if (!game) return;
+  settingsOpen = false;
   unlockAudio();
   paused = false;
   game.startRun();
@@ -245,11 +404,49 @@ function beginRun() {
 
 function goTitle() {
   if (!game) return;
+  settingsOpen = false;
   paused = false;
   game.returnToTitle();
   ui.hideAllScreens();
   ui.show('title');
   ui.showHUD(false);
+}
+
+// ------------------------------------------------------------------ graphics screen
+function openSettings(from) {
+  settingsOpen = true;
+  settingsReturn = from;
+  updateSettingsInfo();
+  ui.hideAllScreens();
+  ui.show('settings');
+  if (from === 'pause') {
+    if (game && game.state === 'playing') game.pause();
+    if (audio.musicOn) audio.setIntensity(0.25);
+  } else {
+    ui.showHUD(false);
+    if (audio.musicOn) audio.setIntensity(0.35);
+  }
+}
+
+function closeSettings() {
+  if (!settingsOpen) return;
+  settingsOpen = false;
+  ui.hide('settings');
+  if (settingsReturn === 'pause' && game && game.state === 'paused') {
+    ui.show('pause');
+    if (audio.musicOn) audio.setIntensity(0.3);
+  } else {
+    ui.show('title');
+    ui.showHUD(false);
+    if (audio.musicOn) audio.setIntensity(0.35);
+  }
+}
+
+function resetGraphicsSettings() {
+  Object.assign(settings, DEFAULT_SETTINGS);
+  quality.autoTier = detectedTier;
+  saveSettings();
+  applyConfig();
 }
 
 $('btn-fight').addEventListener('click', () => { audio.sfx('ui'); beginRun(); });
@@ -268,6 +465,41 @@ $('btn-vic-menu').addEventListener('click', () => { audio.sfx('ui'); goTitle(); 
 $('btn-mute').addEventListener('click', () => {
   const muted = audio.toggleMute();
   ui.setMute(muted);
+});
+
+// graphics panel
+$('btn-title-settings').addEventListener('click', () => { audio.sfx('ui'); openSettings('title'); });
+$('btn-pause-settings').addEventListener('click', () => { audio.sfx('ui'); openSettings('pause'); });
+$('btn-settings-close').addEventListener('click', () => { audio.sfx('ui'); closeSettings(); });
+$('btn-settings-reset').addEventListener('click', () => {
+  resetGraphicsSettings();
+  audio.sfx('ui');
+});
+
+for (const btn of document.querySelectorAll('.seg [data-setting]')) {
+  btn.addEventListener('click', () => {
+    const key = btn.dataset.setting;
+    const value = btn.dataset.value;
+    if (!key || settings[key] === value) return;
+    settings[key] = value;
+    saveSettings();
+    applyConfig();
+    audio.sfx('ui');
+  });
+}
+
+const resSlider = $('res-slider');
+resSlider.addEventListener('input', () => {
+  settings.resolution = Number(resSlider.value);
+  saveSettings();
+  applyResolution();
+});
+resSlider.addEventListener('change', () => audio.sfx('ui'));
+$('btn-res-auto').addEventListener('click', () => {
+  settings.resolution = 'auto';
+  saveSettings();
+  applyResolution();
+  audio.sfx('ui');
 });
 
 // first gesture unlocks audio (browser autoplay policy)
@@ -299,6 +531,11 @@ window.addEventListener('keydown', (e) => {
   if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'tab'].includes(k)) e.preventDefault();
   if (e.repeat) return;
   keys.add(k);
+
+  if (settingsOpen) {
+    if (k === 'escape') closeSettings();
+    return;
+  }
 
   if (k === 'escape' || k === 'p') {
     if (!game) return;
@@ -453,11 +690,14 @@ function resize() {
   const h = window.innerHeight;
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  const cfg = effectiveConfig();
   quality.maxPR = Math.min(
-    QUALITY[quality.tier].pr,
-    Math.sqrt(QUALITY[quality.tier].maxPixels / Math.max(1, w * h))
+    cfg.pr,
+    Math.sqrt(cfg.maxPixels / Math.max(1, w * h))
   );
-  setResolution(Math.min(pixelRatio, quality.maxPR));
+  if (settings.resolution === 'auto') setResolution(Math.min(pixelRatio, quality.maxPR));
+  else setResolution(manualPixelRatio(), true);
+  updateSettingsInfo();
   renderer.setSize(w, h);
   composer.setSize(w, h);
 }
@@ -514,7 +754,7 @@ function tick() {
     qualityTimer = 0;
 
     if (!quality.fixed) {
-      if (fps < 34 && quality.tier !== 'low') {
+      if (settings.quality === 'auto' && fps < 34 && quality.tier !== 'low') {
         slowStreak++;
         if (slowStreak >= 2) {
           applyQuality(quality.tier === 'high' ? 'medium' : 'low');
@@ -524,18 +764,21 @@ function tick() {
         slowStreak = 0;
       }
 
-      if (fps < 40) {
-        setResolution(pixelRatio - 0.08);
-      } else if (fps > 57 && pixelRatio < quality.maxPR) {
-        setResolution(pixelRatio + 0.05);
+      if (settings.resolution === 'auto') {
+        if (fps < 40) {
+          setResolution(pixelRatio - 0.08);
+        } else if (fps > 57 && pixelRatio < quality.maxPR) {
+          setResolution(pixelRatio + 0.05);
+        }
+        updateSettingsInfo();
       }
     }
   }
 
   if (debugVisible && game) {
     ui.debug(
-      `FPS ${fps.toFixed(0)}  PR ${pixelRatio.toFixed(2)}  ${quality.tier.toUpperCase()}\n` +
-      `SHDW ${renderer.shadowMap.enabled ? 'ON' : 'OFF'}  BLOOM ${bloom.enabled ? 'ON' : 'OFF'}  ${quality.software ? 'SOFTWARE' : 'GPU'}\n` +
+      `FPS ${fps.toFixed(0)}  PR ${pixelRatio.toFixed(2)}  ${quality.tier.toUpperCase()}${settings.quality === 'auto' ? ' (AUTO)' : ''}\n` +
+      `SHDW ${renderer.shadowMap.enabled ? 'ON' : 'OFF'}  BLOOM ${bloom.enabled ? 'ON' : 'OFF'}  FX ${effectsForTier(quality.tier).toUpperCase()}  TEX ${texturesForTier(quality.tier).toUpperCase()}  ${quality.software ? 'SOFTWARE' : 'GPU'}\n` +
       `STATE ${game.state}  HP ${game.player.hp.toFixed(0)}  SP ${game.player.meter.toFixed(0)}\n` +
       `WAVE ${game.wave}  ENEMIES ${game.aliveEnemies().length}  POS ${game.player.root.position.x.toFixed(1)},${game.player.root.position.z.toFixed(1)}`
     );
