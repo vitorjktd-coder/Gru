@@ -8,6 +8,10 @@ A third-person 3D beat 'em up set in a rain-soaked night market. Play as Mai Shi
 
 **Attribution:** “Mai Shiranui - KOF All Stars” by **yASIN**, licensed **CC BY**. The model was converted to metallic-roughness and integrated for real-time play. Attribution is also shown on the title screen, help panel, and credits.
 
+**Graphics:** open **GRAPHICS** from the title or pause screen to customize quality, render resolution, effects and textures. Quality sets world detail and crowd/lighting budgets; resolution is **AUTO** (adaptive, capped per tier) or a fixed **50–150%** pixel ratio; effects controls shadows, bloom, point lights and particles; textures controls anisotropic filtering and mipmaps. Changes apply live, persist in `localStorage` (`crimson-lotus-graphics-v1`), and **RESET DEFAULTS** restores AUTO. URL overrides: `?quality=low|medium|high`, `?effects=low|medium|high`, `?textures=low|medium|high`, `?res=50..150|auto`.
+
+**Performance:** the game picks a quality tier automatically — `low` on software rasterizers, `medium` on coarse/mobile pointers, `high` on desktop GPUs — and steps down if the frame rate stays low. Override it with `?quality=low|medium|high`; add `?fixed=1` to disable adaptive resolution and tier changes while profiling. The renderer uses static batching, instanced lanterns/crowd, batched glow and steam sprites, throttled 1024px shadows, and a capped pixel budget.
+
 <!-- omgithub:readme:start -->
 ## 🚀 Build, play, and remix with OMGithub
 

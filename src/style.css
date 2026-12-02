@@ -450,6 +450,56 @@ a:hover { text-decoration: underline; }
 }
 .help-note { margin-top: 20px; padding: 11px 13px; background: rgba(245, 192, 74, 0.06); border: 1px solid rgba(245, 192, 74, 0.18); font-size: 10.5px; line-height: 1.5; color: rgba(245, 240, 230, 0.58); }
 .credits-body { position: relative; }
+.panel-settings { width: min(640px, calc(100vw - 36px)); }
+.settings-row {
+  position: relative; display: flex; align-items: center; justify-content: space-between;
+  gap: 16px; padding: 14px 0; border-top: 1px solid rgba(245, 240, 230, 0.08);
+}
+.settings-row:first-of-type { border-top: 0; }
+.settings-label { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.settings-label span { font-size: 11px; font-weight: 700; letter-spacing: 0.22em; color: var(--paper); }
+.settings-label small { font-size: 9.5px; letter-spacing: 0.04em; color: rgba(245, 240, 230, 0.42); }
+.seg { display: flex; flex: 0 0 auto; border: 1px solid rgba(245, 240, 230, 0.16); background: rgba(255, 255, 255, 0.02); }
+.seg button {
+  appearance: none; border: 0; border-left: 1px solid rgba(245, 240, 230, 0.12); background: transparent;
+  color: rgba(245, 240, 230, 0.5); padding: 8px 10px; cursor: pointer;
+  font-family: var(--font-ui); font-size: 9px; font-weight: 700; letter-spacing: 0.14em;
+  transition: background 0.15s, color 0.15s;
+}
+.seg button:first-child { border-left: 0; }
+.seg button:hover { color: var(--gold); background: rgba(245, 192, 74, 0.06); }
+.seg button.active {
+  color: #fff7ef; background: linear-gradient(100deg, #9f0f2c, var(--red));
+  box-shadow: inset 0 0 0 1px rgba(255, 185, 196, 0.25);
+}
+.settings-control { display: flex; align-items: center; gap: 10px; flex: 1; max-width: 300px; }
+#res-slider {
+  -webkit-appearance: none; appearance: none; flex: 1; height: 4px; border-radius: 2px;
+  background: linear-gradient(90deg, rgba(225, 29, 72, 0.8), rgba(245, 192, 74, 0.8));
+  outline: none; cursor: pointer;
+}
+#res-slider:disabled { opacity: 0.35; cursor: default; }
+#res-slider::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; width: 15px; height: 15px; border-radius: 50%;
+  background: var(--paper); border: 2px solid var(--red); box-shadow: 0 0 10px rgba(225, 29, 72, 0.6);
+  cursor: pointer;
+}
+#res-slider::-moz-range-thumb {
+  width: 13px; height: 13px; border-radius: 50%; background: var(--paper);
+  border: 2px solid var(--red); cursor: pointer;
+}
+.mini-btn {
+  appearance: none; border: 1px solid rgba(245, 240, 230, 0.18); background: rgba(255, 255, 255, 0.03);
+  color: rgba(245, 240, 230, 0.55); padding: 6px 9px; cursor: pointer;
+  font-family: var(--font-ui); font-size: 8.5px; font-weight: 700; letter-spacing: 0.16em;
+}
+.mini-btn:hover { color: var(--gold); border-color: rgba(245, 192, 74, 0.5); }
+.mini-btn.active { color: #fff7ef; background: rgba(225, 29, 72, 0.35); border-color: rgba(255, 90, 120, 0.6); }
+.settings-note {
+  position: relative; margin-top: 16px; padding: 9px 11px;
+  background: rgba(245, 192, 74, 0.05); border: 1px solid rgba(245, 192, 74, 0.16);
+  font-size: 8.5px; letter-spacing: 0.14em; line-height: 1.5; color: rgba(245, 240, 230, 0.5);
+}
 .panel-end .panel-title { font-size: clamp(40px, 6vw, 66px); }
 .end-line { position: relative; margin: 0; font-size: 13px; color: rgba(245, 240, 230, 0.6); }
 .end-stats { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 26px; }
@@ -544,6 +594,16 @@ a:hover { text-decoration: underline; }
   .help-grid { grid-template-columns: 1fr; }
   .end-stats { grid-template-columns: 1fr 1fr; }
   .touch.is-hidden { display: none !important; }
+  .panel-settings { padding: 22px 18px; }
+  .settings-row { flex-direction: column; align-items: stretch; gap: 9px; padding: 12px 0; }
+  .settings-label { flex-direction: row; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .settings-label small { text-align: right; }
+  .seg { align-self: stretch; }
+  .seg button { flex: 1; padding: 9px 5px; }
+  .settings-control { max-width: none; }
+  .settings-note { margin-top: 12px; font-size: 8px; }
+  .panel-settings .panel-actions { margin-top: 18px; }
+  .panel-settings .panel-actions .btn { flex: 1; }
 }
 @media (max-height: 640px) and (orientation: landscape) {
   .title-body, .title-meta, .title-footer { display: none; }

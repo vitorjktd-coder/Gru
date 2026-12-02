@@ -16,6 +16,7 @@ export class UI {
       pause: $('pause'),
       help: $('help'),
       credits: $('credits'),
+      settings: $('settings'),
       gameover: $('gameover'),
       victory: $('victory'),
       healthFill: $('health-fill'),
@@ -81,7 +82,7 @@ export class UI {
   }
 
   hideAllScreens() {
-    for (const k of ['loading', 'title', 'pause', 'help', 'credits', 'gameover', 'victory']) {
+    for (const k of ['loading', 'title', 'pause', 'help', 'credits', 'settings', 'gameover', 'victory']) {
       this.el[k].classList.add('is-hidden');
     }
   }

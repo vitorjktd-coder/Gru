@@ -117,6 +117,7 @@
       <div class="title-actions">
         <button id="btn-fight" class="btn btn-primary"><span class="btn-glow"></span><span class="btn-text">ENTER THE STREET</span><span class="btn-key">↵</span></button>
         <button id="btn-help" class="btn btn-ghost">HOW TO PLAY</button>
+        <button id="btn-title-settings" class="btn btn-ghost">GRAPHICS</button>
       </div>
       <div class="title-meta">
         <div><span class="meta-label">FIGHTER</span><span class="meta-value">MAI SHIRANUI</span></div>
@@ -144,6 +145,7 @@
       <h2 class="panel-title">CATCH YOUR BREATH</h2>
       <div class="panel-actions">
         <button id="btn-resume" class="btn btn-primary"><span class="btn-text">RESUME</span></button>
+        <button id="btn-pause-settings" class="btn btn-ghost">GRAPHICS</button>
         <button id="btn-restart" class="btn btn-ghost">RESTART RUN</button>
         <button id="btn-quit" class="btn btn-ghost">MAIN MENU</button>
       </div>
@@ -170,6 +172,59 @@
       </div>
       <div class="help-note">Tips: Hits build SP and the combo multiplier. Back off when surrounded — the crowd will not wait.</div>
       <div class="panel-actions"><button id="btn-help-close" class="btn btn-primary"><span class="btn-text">GOT IT</span></button></div>
+    </div>
+  </div>
+
+  <!-- Graphics settings -->
+  <div id="settings" class="screen panel-screen is-hidden">
+    <div class="panel panel-settings">
+      <div class="panel-kicker">SYSTEM</div>
+      <h2 class="panel-title">GRAPHICS</h2>
+
+      <div class="settings-row">
+        <div class="settings-label"><span>QUALITY</span><small>World detail, crowd and lighting preset</small></div>
+        <div class="seg" id="seg-quality">
+          <button type="button" data-setting="quality" data-value="auto">AUTO</button>
+          <button type="button" data-setting="quality" data-value="low">LOW</button>
+          <button type="button" data-setting="quality" data-value="medium">MED</button>
+          <button type="button" data-setting="quality" data-value="high">HIGH</button>
+        </div>
+      </div>
+
+      <div class="settings-row">
+        <div class="settings-label"><span>RESOLUTION</span><small id="res-info">—</small></div>
+        <div class="settings-control">
+          <input id="res-slider" type="range" min="50" max="150" step="5" value="100" aria-label="Render resolution" />
+          <button type="button" id="btn-res-auto" class="mini-btn">AUTO</button>
+        </div>
+      </div>
+
+      <div class="settings-row">
+        <div class="settings-label"><span>EFFECTS</span><small>Bloom, shadows, lights and particles</small></div>
+        <div class="seg" id="seg-effects">
+          <button type="button" data-setting="effects" data-value="auto">AUTO</button>
+          <button type="button" data-setting="effects" data-value="low">LOW</button>
+          <button type="button" data-setting="effects" data-value="medium">MED</button>
+          <button type="button" data-setting="effects" data-value="high">HIGH</button>
+        </div>
+      </div>
+
+      <div class="settings-row">
+        <div class="settings-label"><span>TEXTURES</span><small>Anisotropic filtering and mipmaps</small></div>
+        <div class="seg" id="seg-textures">
+          <button type="button" data-setting="textures" data-value="auto">AUTO</button>
+          <button type="button" data-setting="textures" data-value="low">LOW</button>
+          <button type="button" data-setting="textures" data-value="medium">MED</button>
+          <button type="button" data-setting="textures" data-value="high">HIGH</button>
+        </div>
+      </div>
+
+      <div id="settings-note" class="settings-note">Changes apply immediately.</div>
+
+      <div class="panel-actions">
+        <button id="btn-settings-reset" class="btn btn-ghost">RESET DEFAULTS</button>
+        <button id="btn-settings-close" class="btn btn-primary"><span class="btn-text">BACK</span></button>
+      </div>
     </div>
   </div>
 

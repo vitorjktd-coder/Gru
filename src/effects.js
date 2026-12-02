@@ -54,11 +54,14 @@ export class Effects {
     });
     this.points = new THREE.Points(geo, mat);
     this.points.frustumCulled = false;
+    this.points.visible = false;
     scene.add(this.points);
     this.geo = geo;
     this.attrs = { pos, size, color, alpha };
     for (let i = 0; i < MAX_PARTICLES; i++) this.particles.push({ life: 0 });
     this.next = 0;
+    this.lightBudget = 4;
+    this.effectScale = 1;
 
     // slash arc pool
     this.arcs = [];
@@ -115,7 +118,19 @@ export class Effects {
     this.lightNext = 0;
   }
 
+  setQuality(tier, cfg) {
+    this.lightBudget = cfg.fxLights ?? 4;
+    this.effectScale = cfg.fxScale ?? 1;
+    for (let i = 0; i < this.lights.length; i++) {
+      if (i >= this.lightBudget) {
+        this.lights[i].active = false;
+        this.lights[i].l.visible = false;
+      }
+    }
+  }
+
   _spawnParticle(x, y, z, vx, vy, vz, life, size, color, gravity = 8, drag = 0.98) {
+    this.points.visible = true;
     const p = this.particles[this.next];
     this.next = (this.next + 1) % MAX_PARTICLES;
     p.x = x; p.y = y; p.z = z;
@@ -130,6 +145,7 @@ export class Effects {
   }
 
   sparkBurst(pos, { count = 18, color = 0xffcf7a, power = 1, spread = 5, gravity = 9, size = 0.3 } = {}) {
+    count = Math.max(1, Math.round(count * this.effectScale));
     const c = new THREE.Color(color);
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
@@ -156,6 +172,7 @@ export class Effects {
   }
 
   petalBurst(pos, count = 30, color = 0xff5a7a) {
+    count = Math.max(1, Math.round(count * this.effectScale));
     const c = new THREE.Color(color);
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
@@ -200,8 +217,10 @@ export class Effects {
   }
 
   light(pos, { color = 0xff3158, intensity = 45, dur = 0.22 } = {}) {
-    const l = this.lights[this.lightNext];
-    this.lightNext = (this.lightNext + 1) % this.lights.length;
+    if (this.lightBudget <= 0) return;
+    const count = Math.min(this.lightBudget, this.lights.length);
+    const l = this.lights[this.lightNext % count];
+    this.lightNext = (this.lightNext + 1) % count;
     l.active = true; l.t = 0; l.dur = dur;
     l.l.visible = true;
     l.l.position.copy(pos);
@@ -210,6 +229,7 @@ export class Effects {
   }
 
   smoke(pos, { color = 0x9aa6bf, count = 6, spread = 1.1, dur = 1.2 } = {}) {
+    count = Math.max(1, Math.round(count * this.effectScale));
     for (let i = 0; i < count; i++) {
       const f = this.puffs[this.puffNext];
       this.puffNext = (this.puffNext + 1) % this.puffs.length;
@@ -240,9 +260,11 @@ export class Effects {
   update(dt) {
     this.time += dt;
     const { pos, size, color, alpha } = this.attrs;
+    let anyActive = false;
     for (let i = 0; i < MAX_PARTICLES; i++) {
       const p = this.particles[i];
       if (!p.active) { alpha[i] = 0; continue; }
+      anyActive = true;
       p.life -= dt;
       if (p.life <= 0) { p.active = false; alpha[i] = 0; continue; }
       p.vy -= p.gravity * dt;
@@ -256,10 +278,13 @@ export class Effects {
       color[i * 3] = p.color.r; color[i * 3 + 1] = p.color.g; color[i * 3 + 2] = p.color.b;
       alpha[i] = Math.min(1, lf * 1.5);
     }
-    this.geo.attributes.position.needsUpdate = true;
-    this.geo.attributes.aSize.needsUpdate = true;
-    this.geo.attributes.aColor.needsUpdate = true;
-    this.geo.attributes.aAlpha.needsUpdate = true;
+    this.points.visible = anyActive;
+    if (anyActive) {
+      this.geo.attributes.position.needsUpdate = true;
+      this.geo.attributes.aSize.needsUpdate = true;
+      this.geo.attributes.aColor.needsUpdate = true;
+      this.geo.attributes.aAlpha.needsUpdate = true;
+    }
 
     for (const a of this.arcs) {
       if (!a.active) continue;
