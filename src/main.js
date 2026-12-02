@@ -12,7 +12,9 @@ import { UI } from './ui.js';
 import { Game } from './game.js';
 
 const canvas = document.getElementById('scene');
-const isCoarse = window.matchMedia('(pointer: coarse)').matches || /[?&]touch=1/.test(location.search);
+const query = new URLSearchParams(location.search);
+const isCoarse = window.matchMedia('(pointer: coarse)').matches || query.has('touch');
+const forcedQuality = (query.get('quality') || '').toLowerCase();
 
 // ------------------------------------------------------------------ renderer
 let renderer;
@@ -29,12 +31,63 @@ try {
   throw err;
 }
 
-const MAX_PR = Math.min(window.devicePixelRatio || 1, isCoarse ? 1.4 : 1.75);
-let pixelRatio = MAX_PR;
+// Detect software / low-power rasterizers so the first frame is already cheap.
+const gl = renderer.getContext();
+let gpuName = '';
+try {
+  const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+  if (dbg) gpuName = String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '');
+} catch {}
+const softwareGPU = /swiftshader|llvmpipe|software|basic render/i.test(gpuName);
+
+// Quality tiers cap pixels, lights, shadows and post-processing independently.
+const QUALITY = {
+  low: {
+    pr: 0.62, maxPixels: 0.62e6, shadows: false, shadowSize: 512,
+    bloom: false, pointLights: 1, wet: false, crowd: false, fxLights: 0, fxScale: 0.5,
+  },
+  medium: {
+    pr: 1.05, maxPixels: 1.45e6, shadows: true, shadowSize: 1024,
+    bloom: true, pointLights: 3, wet: true, crowd: true, fxLights: 2, fxScale: 0.8,
+  },
+  high: {
+    pr: 1.5, maxPixels: 2.35e6, shadows: true, shadowSize: 1024,
+    bloom: true, pointLights: 5, wet: true, crowd: true, fxLights: 4, fxScale: 1,
+  },
+};
+
+const initialTier = QUALITY[forcedQuality]
+  ? forcedQuality
+  : softwareGPU ? 'low' : isCoarse ? 'medium' : 'high';
+const quality = {
+  tier: initialTier,
+  gpu: gpuName,
+  software: softwareGPU,
+  forced: !!QUALITY[forcedQuality],
+  fixed: query.has('fixed'),
+  pixelRatio: 1,
+  maxPR: 1,
+  shadowEvery: 2,
+};
+
+function prForTier(tier) {
+  const cfg = QUALITY[tier];
+  const dpr = Math.min(window.devicePixelRatio || 1, cfg.pr);
+  const budget = Math.sqrt(cfg.maxPixels / Math.max(1, window.innerWidth * window.innerHeight));
+  return Math.max(0.5, Math.min(dpr, budget));
+}
+
+let pixelRatio = prForTier(initialTier);
+quality.maxPR = Math.min(
+  QUALITY[initialTier].pr,
+  Math.sqrt(QUALITY[initialTier].maxPixels / Math.max(1, window.innerWidth * window.innerHeight))
+);
+quality.pixelRatio = pixelRatio;
 renderer.setPixelRatio(pixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.autoUpdate = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.94;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -58,6 +111,49 @@ const world = buildWorld(scene, renderer);
 const effects = new Effects(scene, world);
 const audio = new AudioEngine();
 const ui = new UI(camera);
+
+function setResolution(pr) {
+  pixelRatio = Math.max(0.5, Math.min(pr, quality.maxPR));
+  quality.pixelRatio = pixelRatio;
+  renderer.setPixelRatio(pixelRatio);
+  composer.setPixelRatio(pixelRatio);
+  composer.setSize(window.innerWidth, window.innerHeight);
+  if (world.glowBatch) world.glowBatch.setViewport(renderer.domElement.height, camera);
+}
+
+function applyQuality(tier) {
+  const cfg = QUALITY[tier] || QUALITY.medium;
+  quality.tier = tier;
+  quality.maxPR = Math.min(
+    cfg.pr,
+    Math.sqrt(cfg.maxPixels / Math.max(1, window.innerWidth * window.innerHeight))
+  );
+  setResolution(Math.min(pixelRatio, quality.maxPR));
+  renderer.shadowMap.enabled = cfg.shadows;
+  renderer.shadowMap.needsUpdate = cfg.shadows;
+  quality.shadowEvery = cfg.shadows ? 2 : 0;
+
+  if (world.lights.dir) {
+    world.lights.dir.castShadow = cfg.shadows;
+    if (world.lights.dir.shadow.mapSize.x !== cfg.shadowSize) {
+      world.lights.dir.shadow.mapSize.set(cfg.shadowSize, cfg.shadowSize);
+      if (world.lights.dir.shadow.map) {
+        world.lights.dir.shadow.map.dispose();
+        world.lights.dir.shadow.map = null;
+      }
+    }
+  }
+
+  bloom.enabled = cfg.bloom;
+  if (world.setQuality) world.setQuality(tier, cfg);
+  if (effects.setQuality) effects.setQuality(tier, cfg);
+  window.__quality = quality;
+}
+
+applyQuality(initialTier);
+window.__quality = quality;
+window.__setQuality = applyQuality;
+window.__setResolution = setResolution;
 
 let game = null;
 let template = null;
@@ -357,9 +453,13 @@ function resize() {
   const h = window.innerHeight;
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  quality.maxPR = Math.min(
+    QUALITY[quality.tier].pr,
+    Math.sqrt(QUALITY[quality.tier].maxPixels / Math.max(1, w * h))
+  );
+  setResolution(Math.min(pixelRatio, quality.maxPR));
   renderer.setSize(w, h);
   composer.setSize(w, h);
-  bloom.resolution.set(w, h);
 }
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', () => setTimeout(resize, 250));
@@ -368,6 +468,8 @@ window.addEventListener('orientationchange', () => setTimeout(resize, 250));
 let frameCount = 0;
 let qualityTimer = 0;
 let fps = 60;
+let slowStreak = 0;
+let shadowFrame = 0;
 
 // ------------------------------------------------------------------ loop
 function tick() {
@@ -392,31 +494,48 @@ function tick() {
     effects.update(dt);
   }
 
+  // Shadow maps are the single most expensive pass; update them at 30 Hz.
+  if (renderer.shadowMap.enabled) {
+    shadowFrame++;
+    renderer.shadowMap.needsUpdate = shadowFrame % quality.shadowEvery === 0;
+  } else {
+    renderer.shadowMap.needsUpdate = false;
+  }
+
   composer.render();
 
-  // adaptive resolution
+  // Adaptive resolution: step down quickly, recover slowly, and demote a tier
+  // only after two consecutive slow samples to avoid oscillation.
   frameCount++;
   qualityTimer += raw;
-  if (qualityTimer > 1.4) {
+  if (qualityTimer > 1.2) {
     fps = frameCount / qualityTimer;
     frameCount = 0;
-    const slow = fps < 42;
-    const fast = fps > 57;
     qualityTimer = 0;
-    if (slow && pixelRatio > 0.72) {
-      pixelRatio = Math.max(0.72, pixelRatio - 0.14);
-      renderer.setPixelRatio(pixelRatio);
-      composer.setPixelRatio(pixelRatio);
-    } else if (fast && pixelRatio < MAX_PR) {
-      pixelRatio = Math.min(MAX_PR, pixelRatio + 0.08);
-      renderer.setPixelRatio(pixelRatio);
-      composer.setPixelRatio(pixelRatio);
+
+    if (!quality.fixed) {
+      if (fps < 34 && quality.tier !== 'low') {
+        slowStreak++;
+        if (slowStreak >= 2) {
+          applyQuality(quality.tier === 'high' ? 'medium' : 'low');
+          slowStreak = 0;
+        }
+      } else if (fps > 46) {
+        slowStreak = 0;
+      }
+
+      if (fps < 40) {
+        setResolution(pixelRatio - 0.08);
+      } else if (fps > 57 && pixelRatio < quality.maxPR) {
+        setResolution(pixelRatio + 0.05);
+      }
     }
   }
 
   if (debugVisible && game) {
     ui.debug(
-      `FPS ${fps.toFixed(0)}  PR ${pixelRatio.toFixed(2)}\n` +
+      `FPS ${fps.toFixed(0)}  PR ${pixelRatio.toFixed(2)}  ${quality.tier.toUpperCase()}\n` +
+      `SHDW ${renderer.shadowMap.enabled ? 'ON' : 'OFF'}  BLOOM ${bloom.enabled ? 'ON' : 'OFF'}  ${quality.software ? 'SOFTWARE' : 'GPU'}\n` +
       `STATE ${game.state}  HP ${game.player.hp.toFixed(0)}  SP ${game.player.meter.toFixed(0)}\n` +
       `WAVE ${game.wave}  ENEMIES ${game.aliveEnemies().length}  POS ${game.player.root.position.x.toFixed(1)},${game.player.root.position.z.toFixed(1)}`
     );

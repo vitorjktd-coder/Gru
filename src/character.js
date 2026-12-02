@@ -82,8 +82,13 @@ export async function prepareTemplate(gltf, targetHeight = 1.72) {
     if (o.name && /shadow/i.test(o.name)) o.visible = false;
     if (o.isMesh || o.isSkinnedMesh) {
       o.castShadow = true;
-      o.receiveShadow = true;
-      o.frustumCulled = false;
+      o.receiveShadow = false;
+      // Enlarge the bind-pose bounds so animation cannot pop out of the frustum.
+      if (o.geometry) {
+        o.geometry.computeBoundingSphere();
+        if (o.geometry.boundingSphere) o.geometry.boundingSphere.radius *= 2;
+      }
+      o.frustumCulled = true;
     }
   });
   model.updateMatrixWorld(true);
@@ -166,8 +171,8 @@ export class Fighter {
     model.traverse((o) => {
       if (!o.isMesh && !o.isSkinnedMesh) return;
       o.castShadow = true;
-      o.receiveShadow = true;
-      o.frustumCulled = false;
+      o.receiveShadow = false;
+      o.frustumCulled = true;
       const mats = Array.isArray(o.material) ? o.material : [o.material];
       const cloned = mats.map((m) => {
         const c = m.clone();
