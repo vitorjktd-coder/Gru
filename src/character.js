@@ -121,12 +121,17 @@ function sourceWorldAt(bone, root, trackMap, t, out) {
  * the target's parent space. Only rotations are transferred; translations are
  * left to gameplay so both rigs keep their own proportions and root motion.
  */
-export function retargetClips(sourceTemplate, targetTemplate, names = null) {
+export function retargetClips(sourceTemplate, targetTemplate, names = null, mapping = null) {
+  const pairDefs = mapping?.pairs || RETARGET_PAIRS;
+  const chainDefs = mapping?.chains || RETARGET_CHAINS;
   const srcRoot = sourceTemplate.scene;
   const tgtRoot = targetTemplate.scene;
   const srcBones = new Map();
   const tgtBones = new Map();
-  srcRoot.traverse((o) => { if (o.isBone) srcBones.set(o.name, o); });
+  // Animation-only source GLBs are stripped of their skin, so their joints are
+  // plain Object3Ds rather than THREE.Bone instances. Accept any named node on
+  // the source; the target still has to expose real bones.
+  srcRoot.traverse((o) => { if (o.name) srcBones.set(o.name, o); });
   tgtRoot.traverse((o) => { if (o.isBone) tgtBones.set(o.name, o); });
 
   srcRoot.updateMatrixWorld(true);
@@ -134,7 +139,7 @@ export function retargetClips(sourceTemplate, targetTemplate, names = null) {
   const srcRestCache = new Map();
   const tgtRestCache = new Map();
   const pairs = [];
-  for (const [srcName, tgtName] of RETARGET_PAIRS) {
+  for (const [srcName, tgtName] of pairDefs) {
     const sb = srcBones.get(srcName);
     const tb = tgtBones.get(tgtName);
     if (!sb || !tb) continue;
@@ -159,10 +164,10 @@ export function retargetClips(sourceTemplate, targetTemplate, names = null) {
   // rest direction to its child and rotate the target's rest direction onto the
   // source's. Applying the source delta on top then reproduces the performance
   // while keeping the target's mesh upright.
-  const tgtNameOf = new Map(RETARGET_PAIRS);
+  const tgtNameOf = new Map(pairDefs);
   const srcChild = new Map();
   const tgtChild = new Map();
-  for (const chain of RETARGET_CHAINS) {
+  for (const chain of chainDefs) {
     for (let i = 0; i < chain.length - 1; i++) {
       const sA = srcBones.get(chain[i]);
       const sB = srcBones.get(chain[i + 1]);
