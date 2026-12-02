@@ -5,11 +5,12 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { buildWorld } from './world.js';
-import { prepareTemplate } from './character.js';
+import { prepareTemplate, retargetClips, FIGHTER_PALETTES } from './character.js';
 import { Effects } from './effects.js';
 import { AudioEngine } from './audio.js';
 import { UI } from './ui.js';
 import { Game } from './game.js';
+import { CHARACTERS, DEFAULT_CHARACTER, getCharacter } from './roster.js';
 
 const canvas = document.getElementById('scene');
 const query = new URLSearchParams(location.search);
@@ -86,6 +87,19 @@ function loadSettings() {
 }
 
 const settings = loadSettings();
+
+// ------------------------------------------------------------------ roster
+const FIGHTER_KEY = 'crimson-lotus-fighter-v1';
+function loadSelectedCharacter() {
+  const q = (query.get('fighter') || '').toLowerCase();
+  if (q && getCharacter(q).id === q) return q;
+  try {
+    const saved = (localStorage.getItem(FIGHTER_KEY) || '').toLowerCase();
+    if (saved && getCharacter(saved).id === saved) return saved;
+  } catch {}
+  return DEFAULT_CHARACTER;
+}
+let selectedCharacterId = loadSelectedCharacter();
 
 // URL overrides stay in memory so shareable links and tests do not rewrite saved prefs.
 const qQuality = (query.get('quality') || '').toLowerCase();
@@ -310,6 +324,7 @@ window.__setResolution = setResolution;
 
 let game = null;
 let template = null;
+const templates = {};
 let running = false;
 let paused = false;
 let touchMove = { x: 0, y: 0 };
@@ -322,61 +337,111 @@ const clock = new THREE.Clock();
 const loader = new GLTFLoader();
 ui.setLoading(0.04, 'WARMING UP THE NEON…');
 
-function finishBoot(gltf) {
-  prepareTemplate(gltf, 1.72).then((tpl) => {
-    template = tpl;
-    ui.setLoading(0.82, 'TEACHING MAI THE COMBOS…');
+const REQUIRED_CLIPS = [
+  'Stage_Idle', 'Battle_Idle', 'Walk', 'Run', 'Guard', 'Roll',
+  'Combo_01', 'Combo_02', 'Combo_03', 'Combo_03_1', 'Combo_04', 'Combo_04_1',
+  'Skill_01', 'Skill_02', 'Skill_03', 'Damage_A', 'Damage_B', 'Damage_C',
+  'Guard_Damage', 'Knockdown', 'KD_Recovery', 'Down_Recovery',
+  'Dead_A', 'Stage_Dead', 'Stage_Win', 'Stage_Fail', 'Awakening',
+];
 
-    game = new Game({ scene, camera, template, world, effects, audio, ui });
-    game.isTouch = isCoarse;
-    window.__game = game;
-    window.__scene = scene;
-    window.__camera = camera;
-    window.__renderer = renderer;
-    window.__composer = composer;
-    window.__bloom = bloom;
-    game.placePreview();
-    game.state = 'title';
-    // The fighter's GLB textures load after the first config pass, so tune them too.
-    applyTextureQuality();
+function ensureClips(tpl) {
+  const byName = new Map(tpl.clips.map((c) => [c.name, c]));
+  const idle = byName.get('Stage_Idle') || byName.get('Battle_Idle') || tpl.clips[0];
+  if (!idle) return;
+  for (const name of REQUIRED_CLIPS) {
+    if (!byName.has(name)) {
+      const clip = idle.clone();
+      clip.name = name;
+      byName.set(name, clip);
+    }
+  }
+  tpl.clips = [...byName.values()];
+}
 
-    ui.setLoading(1, 'READY');
-    setTimeout(() => {
-      ui.hide('loading');
-      ui.show('title');
-      ui.showHUD(false);
-      ui.showBoss(false);
-      ui.setHealth(1);
-      ui.setMeter(0);
-      ui.setScore(0);
-      ui.setMute(audio.muted);
-      running = true;
-      clock.start();
-    }, 380);
-  }).catch((err) => {
+const loadProgress = { mai: 0, kage: 0 };
+function updateLoadProgress() {
+  const frac = (loadProgress.mai + loadProgress.kage) / 2;
+  ui.setLoading(0.06 + frac * 0.56, `LOADING ROSTER · ${Math.round(frac * 100)}%`);
+}
+
+function loadModel(url, key) {
+  return new Promise((resolve, reject) => {
+    loader.load(url, resolve, (ev) => {
+      if (ev && ev.total) {
+        loadProgress[key] = clamp(ev.loaded / ev.total, 0, 1);
+        updateLoadProgress();
+      }
+    }, reject);
+  });
+}
+
+async function finishBoot(maiGltf, kageGltf) {
+  ui.setLoading(0.66, 'RETARGETING THE SECOND FIGHTER…');
+  const [maiTemplate, kageTemplate] = await Promise.all([
+    prepareTemplate(maiGltf, 1.72),
+    prepareTemplate(kageGltf, 1.70, { palette: FIGHTER_PALETTES.kage }),
+  ]);
+  kageTemplate.clips = retargetClips(maiTemplate, kageTemplate);
+  ensureClips(kageTemplate);
+  // Both source rigs are authored facing +Z, so facing and camera framing are
+  // already in Mai's convention.
+  kageTemplate.modelYaw = 0;
+  templates.mai = maiTemplate;
+  templates.kage = kageTemplate;
+  template = maiTemplate;
+
+  ui.setLoading(0.82, 'TEACHING THE ROSTER THE COMBOS…');
+  game = new Game({
+    scene, camera, templates, roster: CHARACTERS, character: selectedCharacterId,
+    world, effects, audio, ui,
+  });
+  game.isTouch = isCoarse;
+  window.__game = game;
+  window.__scene = scene;
+  window.__camera = camera;
+  window.__renderer = renderer;
+  window.__composer = composer;
+  window.__bloom = bloom;
+  window.__templates = templates;
+  window.__roster = CHARACTERS;
+  window.__selectCharacter = selectCharacter;
+  game.placePreview();
+  game.state = 'title';
+  game.setCharacter(selectedCharacterId, { silent: true });
+  updateSelectCards();
+  // The fighter GLB textures load after the first config pass, so tune them too.
+  applyTextureQuality();
+
+  ui.setLoading(1, 'READY');
+  setTimeout(() => {
+    ui.hide('loading');
+    ui.show('title');
+    ui.showHUD(false);
+    ui.showBoss(false);
+    ui.setHealth(1);
+    ui.setMeter(0);
+    ui.setScore(0);
+    ui.setMute(audio.muted);
+    running = true;
+    clock.start();
+  }, 380);
+}
+
+Promise.all([
+  loadModel('./public/models/mai_ready.glb', 'mai'),
+  loadModel('./public/models/fighter.glb', 'kage'),
+]).then(([maiGltf, kageGltf]) => {
+  ui.setLoading(0.62, 'INKING THE NIGHT MARKET…');
+  finishBoot(maiGltf, kageGltf).catch((err) => {
     console.error(err);
     ui.setLoading(0.82, 'MODEL PREPARATION FAILED');
     document.getElementById('load-status').textContent = String(err && err.message ? err.message : err);
   });
-}
-
-loader.load(
-  './public/models/mai_ready.glb',
-  (gltf) => {
-    ui.setLoading(0.62, 'INKING THE NIGHT MARKET…');
-    finishBoot(gltf);
-  },
-  (ev) => {
-    if (ev && ev.total) {
-      const frac = 0.06 + (ev.loaded / ev.total) * 0.55;
-      ui.setLoading(Math.min(0.62, frac), `LOADING FIGHTER · ${Math.round((ev.loaded / ev.total) * 100)}%`);
-    }
-  },
-  (err) => {
-    console.error(err);
-    document.getElementById('load-status').textContent = 'FAILED TO LOAD THE FIGHTER MODEL — SERVE THIS FOLDER OVER HTTP';
-  }
-);
+}).catch((err) => {
+  console.error(err);
+  document.getElementById('load-status').textContent = 'FAILED TO LOAD THE FIGHTER MODELS — SERVE THIS FOLDER OVER HTTP';
+});
 
 // ------------------------------------------------------------------ screens
 const $ = (id) => document.getElementById(id);
@@ -390,12 +455,15 @@ function unlockAudio() {
 
 let settingsOpen = false;
 let settingsReturn = 'title';
+let selectOpen = false;
 
 function beginRun() {
   if (!game) return;
   settingsOpen = false;
+  selectOpen = false;
   unlockAudio();
   paused = false;
+  game.setCharacter(selectedCharacterId, { silent: true });
   game.startRun();
   game.isTouch = isCoarse;
   ui.setTouch(isCoarse);
@@ -405,11 +473,70 @@ function beginRun() {
 function goTitle() {
   if (!game) return;
   settingsOpen = false;
+  selectOpen = false;
   paused = false;
   game.returnToTitle();
   ui.hideAllScreens();
   ui.show('title');
   ui.showHUD(false);
+}
+
+// ------------------------------------------------------------------ fighter select
+function updateSelectCards() {
+  const entry = getCharacter(selectedCharacterId);
+  for (const card of document.querySelectorAll('.fighter-card')) {
+    const active = card.dataset.char === entry.id;
+    card.classList.toggle('selected', active);
+    card.setAttribute('aria-pressed', active ? 'true' : 'false');
+    const badge = card.querySelector('.fighter-card-badge');
+    if (badge) badge.hidden = !active;
+  }
+  const current = $('select-current');
+  if (current) current.textContent = entry.name;
+  const titleFighter = $('title-fighter');
+  if (titleFighter) titleFighter.textContent = entry.name;
+  const side = $('title-side-style');
+  if (side) side.textContent = `${entry.style} · ${entry.specialName}`;
+}
+
+function selectCharacter(id, { silent = false } = {}) {
+  const entry = getCharacter(id);
+  if (entry.id !== id) return;
+  selectedCharacterId = entry.id;
+  try { localStorage.setItem(FIGHTER_KEY, entry.id); } catch {}
+  if (game) game.setCharacter(entry.id, { silent: true });
+  ui.setFighter(entry);
+  updateSelectCards();
+  applyTextureQuality();
+  if (!silent) audio.sfx('select');
+}
+
+function cycleCharacter(dir) {
+  const idx = CHARACTERS.findIndex((c) => c.id === selectedCharacterId);
+  const next = CHARACTERS[(idx + dir + CHARACTERS.length) % CHARACTERS.length];
+  selectCharacter(next.id);
+}
+
+function openSelect() {
+  if (!game) return;
+  selectOpen = true;
+  ui.hideAllScreens();
+  ui.show('select');
+  ui.showHUD(false);
+  updateSelectCards();
+  game.setCharacter(selectedCharacterId);
+  game.placePreview();
+  if (audio.musicOn) audio.setIntensity(0.35);
+  audio.sfx('ui');
+}
+
+function closeSelect() {
+  selectOpen = false;
+  ui.hide('select');
+  ui.show('title');
+  ui.showHUD(false);
+  if (audio.musicOn) audio.setIntensity(0.35);
+  audio.sfx('uiBack');
 }
 
 // ------------------------------------------------------------------ graphics screen
@@ -449,7 +576,15 @@ function resetGraphicsSettings() {
   applyConfig();
 }
 
-$('btn-fight').addEventListener('click', () => { audio.sfx('ui'); beginRun(); });
+$('btn-fight').addEventListener('click', openSelect);
+$('btn-select-back').addEventListener('click', closeSelect);
+$('btn-select-fight').addEventListener('click', () => { audio.sfx('ui'); beginRun(); });
+for (const card of document.querySelectorAll('.fighter-card')) {
+  card.addEventListener('click', () => selectCharacter(card.dataset.char));
+  card.addEventListener('pointerenter', () => {
+    if (card.dataset.char !== selectedCharacterId) audio.sfx('hover');
+  });
+}
 $('btn-help').addEventListener('click', () => { audio.sfx('ui'); ui.show('help'); });
 $('btn-help-close').addEventListener('click', () => { audio.sfx('ui'); ui.hide('help'); });
 $('btn-title-credits').addEventListener('click', () => { audio.sfx('ui'); ui.show('credits'); });
@@ -537,6 +672,14 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
+  if (selectOpen) {
+    if (k === 'escape') closeSelect();
+    else if (k === 'enter') { audio.sfx('ui'); beginRun(); }
+    else if (k === 'arrowleft' || k === 'a') cycleCharacter(-1);
+    else if (k === 'arrowright' || k === 'd') cycleCharacter(1);
+    return;
+  }
+
   if (k === 'escape' || k === 'p') {
     if (!game) return;
     if (game.state === 'playing') game.pause();
@@ -547,7 +690,7 @@ window.addEventListener('keydown', (e) => {
     }
     return;
   }
-  if (k === 'enter' && game && game.state === 'title') { beginRun(); return; }
+  if (k === 'enter' && game && game.state === 'title') { openSelect(); return; }
   if (k === 'm') { ui.setMute(audio.toggleMute()); return; }
   if (k === '`') { debugVisible = !debugVisible; ui.setDebugVisible(debugVisible); return; }
   if (!game) return;

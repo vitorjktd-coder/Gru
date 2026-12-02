@@ -247,14 +247,18 @@ export class Effects {
     }
   }
 
-  special(pos, color = 0xff3158) {
-    this.ring(pos, { color: 0xff7040, scale: 9, dur: 0.65 });
-    this.ring(pos, { color: 0xffd36a, scale: 6.5, dur: 0.5 });
-    this.sparkBurst(pos.clone().setY(1.2), { count: 70, color: 0xffaa4d, power: 1.7, spread: 8, size: 0.55 });
-    this.petalBurst(pos.clone().setY(1), 46, 0xff3d60);
-    this.flash(pos.clone().setY(1.3), { color: 0xffcf8a, size: 6, dur: 0.4 });
-    this.light(pos.clone().setY(1.2), { color: 0xff5a3a, intensity: 220, dur: 0.6 });
-    for (let i = 0; i < 3; i++) this.smoke(pos.clone().setY(0.4), { color: 0x7b4a52, count: 4, spread: 3, dur: 1.4 });
+  special(pos, theme = {}) {
+    const t = {
+      primary: 0xff7040, accent: 0xffd36a, spark: 0xffaa4d, petal: 0xff3d60,
+      flash: 0xffcf8a, light: 0xff5a3a, smoke: 0x7b4a52, ...theme,
+    };
+    this.ring(pos, { color: t.primary, scale: 9, dur: 0.65 });
+    this.ring(pos, { color: t.accent, scale: 6.5, dur: 0.5 });
+    this.sparkBurst(pos.clone().setY(1.2), { count: 70, color: t.spark, power: 1.7, spread: 8, size: 0.55 });
+    this.petalBurst(pos.clone().setY(1), 46, t.petal);
+    this.flash(pos.clone().setY(1.3), { color: t.flash, size: 6, dur: 0.4 });
+    this.light(pos.clone().setY(1.2), { color: t.light, intensity: 220, dur: 0.6 });
+    for (let i = 0; i < 3; i++) this.smoke(pos.clone().setY(0.4), { color: t.smoke, count: 4, spread: 3, dur: 1.4 });
   }
 
   update(dt) {

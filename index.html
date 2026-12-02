@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <title>CRIMSON LOTUS — A Beat 'Em Up</title>
-<meta name="description" content="Crimson Lotus: a real-time 3D night-market beat 'em up starring Mai Shiranui. Five waves, fluid combat, one street." />
+<meta name="description" content="Crimson Lotus: a real-time 3D night-market beat 'em up with three playable fighters. Five waves, fluid combat, one street." />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2309090d'/%3E%3Cpath d='M32 10c8 7 12 14 12 22 0 9-6 16-12 22-6-6-12-13-12-22 0-8 4-15 12-22z' fill='%23e11d48'/%3E%3Cpath d='M32 22c4 4 6 8 6 12 0 5-3 9-6 12-3-3-6-7-6-12 0-4 2-8 6-12z' fill='%23f5c04a'/%3E%3C/svg%3E" />
 <link rel="stylesheet" href="./src/style.css" />
 </head>
@@ -21,11 +21,11 @@
   <div id="hud" class="hud is-hidden" aria-live="polite">
     <div class="hud-top">
       <div class="player-card">
-        <div class="portrait"><span>舞</span><i></i></div>
+        <div class="portrait"><span id="fighter-kanji">舞</span><i></i></div>
         <div class="vitals">
           <div class="name-row">
-            <span class="fighter-name">MAI SHIRANUI</span>
-            <span class="fighter-style">SHIRANUI-RYU</span>
+            <span id="fighter-name" class="fighter-name">MAI SHIRANUI</span>
+            <span id="fighter-style" class="fighter-style">SHIRANUI-RYU</span>
           </div>
           <div class="health-shell">
             <div id="health-fill" class="health-fill"></div>
@@ -69,7 +69,7 @@
         <span><b>WASD</b> MOVE</span><span><b>J</b> LIGHT</span><span><b>K</b> HEAVY</span><span><b>SPACE</b> DODGE</span><span><b>Q</b> SPECIAL</span><span><b>SHIFT</b> RUN</span>
       </div>
       <div class="special-card">
-        <div class="special-top"><span>SHIRANUI FLAME</span><span id="special-ready" class="special-ready">CHARGING</span></div>
+        <div class="special-top"><span id="special-name">SHIRANUI FLAME</span><span id="special-ready" class="special-ready">CHARGING</span></div>
         <div class="special-pips" id="special-pips"></div>
       </div>
     </div>
@@ -111,31 +111,90 @@
         <div class="kanji-seal" aria-hidden="true">紅蓮</div>
         <h1 class="game-title"><span class="title-crimson">CRIMSON</span><span class="title-lotus">LOTUS</span></h1>
       </div>
-      <p class="title-tagline">One woman. Five waves. No mercy.</p>
+      <p class="title-tagline">Three fighters. Five waves. No mercy.</p>
       <div class="title-rule"></div>
-      <p class="title-body">The Shadow Blossom syndicate has taken the night market.<br/>Mai Shiranui is about to take it back — one fan strike at a time.</p>
+      <p class="title-body">The Shadow Blossom syndicate has taken the night market.<br/>Choose your fighter and take it back — one strike at a time.</p>
       <div class="title-actions">
-        <button id="btn-fight" class="btn btn-primary"><span class="btn-glow"></span><span class="btn-text">ENTER THE STREET</span><span class="btn-key">↵</span></button>
+        <button id="btn-fight" class="btn btn-primary"><span class="btn-glow"></span><span class="btn-text">CHOOSE FIGHTER</span><span class="btn-key">↵</span></button>
         <button id="btn-help" class="btn btn-ghost">HOW TO PLAY</button>
         <button id="btn-title-settings" class="btn btn-ghost">GRAPHICS</button>
       </div>
       <div class="title-meta">
-        <div><span class="meta-label">FIGHTER</span><span class="meta-value">MAI SHIRANUI</span></div>
+        <div><span class="meta-label">FIGHTER</span><span id="title-fighter" class="meta-value">MAI SHIRANUI</span></div>
         <div><span class="meta-label">ANIMATION</span><span class="meta-value">53 MOTION CLIPS</span></div>
         <div><span class="meta-label">ARENA</span><span class="meta-value">NIGHT MARKET</span></div>
       </div>
       <div class="title-footer">
         <span>FAN-MADE · NON-COMMERCIAL</span>
         <span class="dot">◆</span>
-        <span>3D MODEL: “MAI SHIRANUI — KOF ALL STARS” BY YASIN · CC BY</span>
+        <span>3D MODELS: YASIN · MARYAPRO · CC BY</span>
         <button id="btn-title-credits" class="text-btn">CREDITS</button>
       </div>
     </div>
     <div class="title-side">
       <div class="side-label">SIDE A</div>
       <div class="side-tick"></div>
-      <div class="side-vertical">SHIRANUI STYLE · KACHO SEN</div>
+      <div id="title-side-style" class="side-vertical">SHIRANUI STYLE · KACHO SEN</div>
     </div>
+  </div>
+
+  <!-- Character select -->
+  <div id="select" class="screen select-screen is-hidden">
+    <div class="select-head">
+      <div class="panel-kicker">ROSTER · NIGHT MARKET</div>
+      <h2 class="select-title">CHOOSE YOUR FIGHTER</h2>
+      <p class="select-sub">Three blades. One street. Pick the one who walks out.</p>
+    </div>
+
+    <div id="fighter-grid" class="fighter-grid">
+      <button type="button" class="fighter-card selected" data-char="mai" style="--accent:#ff3158;--accent2:#f5c04a" aria-pressed="true">
+        <span class="fighter-card-badge" aria-hidden="true">SELECTED</span>
+        <span class="fighter-kanji">舞</span>
+        <span class="fighter-card-name">MAI SHIRANUI</span>
+        <span class="fighter-card-style">SHIRANUI-RYU</span>
+        <span class="fighter-card-tag">The flame that owns the night.</span>
+        <span class="fighter-stats">
+          <span class="fighter-stat"><b>POWER</b><i style="--v:0.72"></i></span>
+          <span class="fighter-stat"><b>SPEED</b><i style="--v:0.74"></i></span>
+          <span class="fighter-stat"><b>VITALITY</b><i style="--v:0.66"></i></span>
+        </span>
+        <span class="fighter-special">SHIRANUI FLAME</span>
+      </button>
+
+      <button type="button" class="fighter-card" data-char="kage" style="--accent:#8e6cff;--accent2:#59e0e6" aria-pressed="false">
+        <span class="fighter-card-badge" aria-hidden="true">SELECTED</span>
+        <span class="fighter-kanji">影</span>
+        <span class="fighter-card-name">KAGE</span>
+        <span class="fighter-card-style">SHADOW ARTS</span>
+        <span class="fighter-card-tag">A blade with no reflection.</span>
+        <span class="fighter-stats">
+          <span class="fighter-stat"><b>POWER</b><i style="--v:0.58"></i></span>
+          <span class="fighter-stat"><b>SPEED</b><i style="--v:0.92"></i></span>
+          <span class="fighter-stat"><b>VITALITY</b><i style="--v:0.5"></i></span>
+        </span>
+        <span class="fighter-special">SHADOW REND</span>
+      </button>
+
+      <button type="button" class="fighter-card" data-char="empress" style="--accent:#f5c04a;--accent2:#e11d48" aria-pressed="false">
+        <span class="fighter-card-badge" aria-hidden="true">SELECTED</span>
+        <span class="fighter-kanji">帝</span>
+        <span class="fighter-card-name">SHADOW EMPRESS</span>
+        <span class="fighter-card-style">SYNDICATE ROYAL</span>
+        <span class="fighter-card-tag">The syndicate bows to no one.</span>
+        <span class="fighter-stats">
+          <span class="fighter-stat"><b>POWER</b><i style="--v:0.94"></i></span>
+          <span class="fighter-stat"><b>SPEED</b><i style="--v:0.58"></i></span>
+          <span class="fighter-stat"><b>VITALITY</b><i style="--v:0.94"></i></span>
+        </span>
+        <span class="fighter-special">CRIMSON ECLIPSE</span>
+      </button>
+    </div>
+
+    <div class="select-actions">
+      <button id="btn-select-back" class="btn btn-ghost">BACK</button>
+      <button id="btn-select-fight" class="btn btn-primary"><span class="btn-glow"></span><span class="btn-text">ENTER THE STREET</span><span class="btn-key">↵</span></button>
+    </div>
+    <div class="select-note">SELECTED · <span id="select-current">MAI SHIRANUI</span> · <span>← → TO BROWSE</span></div>
   </div>
 
   <!-- Pause -->
@@ -152,6 +211,7 @@
       <div class="panel-credits">
         <div class="credits-title">MODEL ATTRIBUTION</div>
         <p>“Mai Shiranui - KOF All Stars” by <b>yASIN</b> — licensed <b>CC BY</b>.<br/>Source: <a href="https://sketchfab.com/3d-models/none-5ca7261886004ace87b86922ebc8ce69" target="_blank" rel="noopener">Sketchfab</a>. Modified for this project (material conversion, real-time integration).</p>
+        <p>“Animated Female Fighter 3D Model” by <b>Maryapro</b> — licensed <b>CC BY</b>.<br/>Source: <a href="https://sketchfab.com/3d-models/none-f346fbd5280c40348c269f167c797220" target="_blank" rel="noopener">Sketchfab</a>. Rig retargeted to the shared move set.</p>
         <p class="small">Mai Shiranui is a character of SNK. This fan project is non-commercial and not affiliated with SNK or the model author.</p>
       </div>
     </div>
@@ -234,10 +294,10 @@
       <div class="panel-kicker">CREDITS</div>
       <h2 class="panel-title">CRIMSON LOTUS</h2>
       <div class="credits-body">
-        <p><b>Character model:</b> “Mai Shiranui - KOF All Stars” by <b>yASIN</b> (<a href="https://sketchfab.com/0xo" target="_blank" rel="noopener">Sketchfab</a>), licensed <b>CC BY</b>. Material pipeline converted from specular-glossiness to metallic-roughness; optimized for real-time play.</p>
-        <p><b>Animation:</b> 53 clips included with the model, used for locomotion, combos, skills, damage, knockdowns and victory poses.</p>
+        <p><b>Character models:</b> “Mai Shiranui - KOF All Stars” by <b>yASIN</b> (<a href="https://sketchfab.com/0xo" target="_blank" rel="noopener">Sketchfab</a>), and “Animated Female Fighter 3D Model” by <b>Maryapro</b> (<a href="https://sketchfab.com/Marya1th" target="_blank" rel="noopener">Sketchfab</a>), both licensed <b>CC BY</b>. Materials converted to metallic-roughness; the alternate fighter's rig is retargeted to Mai's move set at runtime.</p>
+        <p><b>Animation:</b> 53 clips included with the Mai model, used for locomotion, combos, skills, damage, knockdowns and victory poses, with bone-space retargeting for Kage.</p>
         <p><b>Engine:</b> Three.js (MIT). All environment geometry, textures, lighting, particles, audio and gameplay are procedural and original to this build.</p>
-        <p><b>Music &amp; sound:</b> synthesized in real time with the Web Audio API.</p>
+        <p><b>Music &amp; sound:</b> a procedural cinematic sound design synthesized in real time with the Web Audio API — layered impacts, sub-bass booms, metallic rings, risers, taiko, gongs and a generated convolution hall.</p>
         <p class="small">Mai Shiranui is a character owned by SNK. This is a non-commercial fan project, not affiliated with or endorsed by SNK or the model author. No assets are sold or redistributed outside this demo.</p>
       </div>
       <div class="panel-actions"><button id="btn-credits-close" class="btn btn-primary"><span class="btn-text">CLOSE</span></button></div>

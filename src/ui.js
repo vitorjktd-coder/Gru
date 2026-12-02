@@ -13,6 +13,7 @@ export class UI {
       loadFill: $('load-fill'),
       loadStatus: $('load-status'),
       title: $('title'),
+      select: $('select'),
       pause: $('pause'),
       help: $('help'),
       credits: $('credits'),
@@ -24,6 +25,11 @@ export class UI {
       meterFill: $('meter-fill'),
       meterText: $('meter-text'),
       meterShell: document.querySelector('.meter-shell'),
+      playerCard: document.querySelector('.player-card'),
+      fighterName: $('fighter-name'),
+      fighterStyle: $('fighter-style'),
+      fighterKanji: $('fighter-kanji'),
+      specialName: $('special-name'),
       specialReady: $('special-ready'),
       pips: $('special-pips'),
       score: $('score'),
@@ -82,8 +88,20 @@ export class UI {
   }
 
   hideAllScreens() {
-    for (const k of ['loading', 'title', 'pause', 'help', 'credits', 'settings', 'gameover', 'victory']) {
+    for (const k of ['loading', 'title', 'select', 'pause', 'help', 'credits', 'settings', 'gameover', 'victory']) {
       this.el[k].classList.add('is-hidden');
+    }
+  }
+
+  setFighter(entry) {
+    if (!entry) return;
+    if (this.el.fighterName) this.el.fighterName.textContent = entry.name;
+    if (this.el.fighterStyle) this.el.fighterStyle.textContent = entry.style;
+    if (this.el.fighterKanji) this.el.fighterKanji.textContent = entry.kanji;
+    if (this.el.specialName) this.el.specialName.textContent = entry.specialName;
+    if (this.el.playerCard) {
+      this.el.playerCard.style.setProperty('--fighter-accent', entry.accent);
+      this.el.playerCard.style.setProperty('--fighter-accent2', entry.accent2);
     }
   }
 

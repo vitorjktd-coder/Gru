@@ -1,12 +1,14 @@
 # CRIMSON LOTUS
 
-A third-person 3D beat 'em up set in a rain-soaked night market. Play as Mai Shiranui, fight through five waves of the Shadow Syndicate, and defeat the Shadow Empress.
+A third-person 3D beat 'em up set in a rain-soaked night market. Choose Mai Shiranui, Kage, or the Shadow Empress, fight through five waves of the Shadow Syndicate, and defeat the syndicate's final blade.
 
 **Run:** serve the repository root over HTTP (for example `python3 -m http.server 3000`) and open `index.html`. Touch controls appear automatically on coarse pointers.
 
 **Controls:** `WASD` move · `J` light attack · `K` heavy attack · `Space` dodge (invulnerable) · `Q` special at 100 SP · `L` guard · `Shift` run · `Esc`/pause button to pause.
 
-**Attribution:** “Mai Shiranui - KOF All Stars” by **yASIN**, licensed **CC BY**. The model was converted to metallic-roughness and integrated for real-time play. Attribution is also shown on the title screen, help panel, and credits.
+**Roster:** each fighter has unique health, speed, power, meter gain and a themed special move. Kage's Mixamo rig is retargeted at runtime from Mai's 53 animation clips, so every fighter shares the full move set without duplicating animation data.
+
+**Attribution:** “Mai Shiranui - KOF All Stars” by **yASIN**, and “Animated Female Fighter 3D Model – Rigged & Game” by **Maryapro**, both licensed **CC BY**. The models were converted to metallic-roughness and integrated for real-time play; the alternate fighter's skeleton is retargeted to Mai's clips at runtime. Attribution is also shown on the title screen, help panel, and credits.
 
 **Graphics:** open **GRAPHICS** from the title or pause screen to customize quality, render resolution, effects and textures. Quality sets world detail and crowd/lighting budgets; resolution is **AUTO** (adaptive, capped per tier) or a fixed **50–150%** pixel ratio; effects controls shadows, bloom, point lights and particles; textures controls anisotropic filtering and mipmaps. Changes apply live, persist in `localStorage` (`crimson-lotus-graphics-v1`), and **RESET DEFAULTS** restores AUTO. URL overrides: `?quality=low|medium|high`, `?effects=low|medium|high`, `?textures=low|medium|high`, `?res=50..150|auto`.
 
