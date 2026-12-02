@@ -7,6 +7,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { buildWorld } from './world.js';
 import { prepareTemplate, FIGHTER_PALETTES } from './character.js';
 import { buildCharacterClips } from './animations.js';
+import { clipsFromJSON, addClips, MOCAP_URLS } from './mocap.js';
 import { Effects } from './effects.js';
 import { AudioEngine } from './audio.js';
 import { UI } from './ui.js';
@@ -360,6 +361,19 @@ function ensureClips(tpl) {
   tpl.clips = [...byName.values()];
 }
 
+async function loadMocapClips(url) {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return clipsFromJSON(await res.json());
+  } catch (err) {
+    // The procedural set is a complete fallback, so a missing build artefact
+    // must never stop the roster from loading.
+    console.warn(`Mocap clips unavailable at ${url}; using procedural moves.`, err);
+    return [];
+  }
+}
+
 const loadProgress = { mai: 0, kage: 0, empress: 0 };
 function updateLoadProgress() {
   const frac = (loadProgress.mai + loadProgress.kage + loadProgress.empress) / 3;
@@ -391,10 +405,17 @@ async function finishBoot(maiGltf, kageGltf, empressGltf) {
       measureSkip: /^(Sword|Object00)/,
     }),
   ]);
-  // Mai keeps her motion-captured clips. Kage and the Shadow Empress get
-  // bespoke procedural move sets authored on their own skeletons.
+  // Mai keeps her motion-captured clips. Kage and the Shadow Empress get a
+  // procedural base set (idle, locomotion, reactions) plus downloaded combat
+  // clips retargeted offline onto their own skeletons.
   buildCharacterClips(kageTemplate, 'kage');
   buildCharacterClips(empressTemplate, 'empress');
+  const [kageMocap, empressMocap] = await Promise.all([
+    loadMocapClips(MOCAP_URLS.kage),
+    loadMocapClips(MOCAP_URLS.empress),
+  ]);
+  if (kageMocap.length) addClips(kageTemplate, kageMocap);
+  if (empressMocap.length) addClips(empressTemplate, empressMocap);
   ensureClips(kageTemplate);
   ensureClips(empressTemplate);
   // All source rigs are authored facing +Z, so facing and camera framing are

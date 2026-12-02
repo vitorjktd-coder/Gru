@@ -1,0 +1,14 @@
+{
+  "name": "crimson-lotus",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A real-time 3D night-market beat 'em up with three playable fighters.",
+  "type": "module",
+  "scripts": {
+    "start": "python3 -m http.server 3000",
+    "build:mocap": "node tools/build_mocap.js"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.65.2"
+  }
+}

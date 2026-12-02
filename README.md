@@ -6,9 +6,18 @@ A third-person 3D beat 'em up set in a rain-soaked night market. Choose Mai Shir
 
 **Controls:** `WASD` move · `J` light attack · `K` heavy attack · `Space` dodge (invulnerable) · `Q` special at 100 SP · `L` guard · `Shift` run · `Esc`/pause button to pause.
 
-**Roster:** each fighter has unique health, speed, power, meter gain, combo timing and a themed special move. Mai uses her 53 motion-captured clips; Kage and the Shadow Empress use bespoke procedural move sets authored on their own skeletons — separate light chains, heavies, finishers and specials, so they do not share a move set.
+**Roster:** each fighter has unique health, speed, power, meter gain, combo timing and a themed special move. Mai uses her 53 motion-captured clips. Kage and the Shadow Empress combine a bespoke procedural base (locomotion, guard, roll, skills, damage reactions, knockdowns and victory poses) with combat clips downloaded from Quaternius’ CC0 **Universal Animation Library 1 & 2** and retargeted offline onto their own skeletons — Kage’s light chain and heavy use the unarmed set, while the Shadow Empress uses the sword set for her light chain, heavy, finisher and special.
 
-**Attribution:** “Mai Shiranui - KOF All Stars” by **yASIN**, “Animated Female Fighter 3D Model – Rigged & Game” by **Maryapro**, and “2B IK rigged” by **kishiman**, all licensed **CC BY**. The models were converted to metallic-roughness and integrated for real-time play; Kage and the Shadow Empress use custom procedural animation. Attribution is also shown on the title screen, help panel, and credits.
+**Attribution:** “Mai Shiranui - KOF All Stars” by **yASIN**, “Animated Female Fighter 3D Model – Rigged & Game” by **Maryapro**, and “2B IK rigged” by **kishiman**, all licensed **CC BY**. “Universal Animation Library 1 & 2” by **Quaternius** is licensed **CC0**. The models were converted to metallic-roughness and integrated for real-time play. Attribution is also shown on the title screen, help panel, and credits.
+
+**Rebuilding the combat clips:** the retargeted clips are committed as `public/models/mocap_kage.json` and `public/models/mocap_empress.json`. To regenerate them, install the tooling and run the headless build:
+
+```sh
+npm install
+npm run build:mocap
+```
+
+The build loads the stripped CC0 sources in `tools/mocap-source/`, retargets them onto the two fighter rigs in Chromium, and rewrites the JSON. It uses `/usr/bin/chromium` by default; set `CHROMIUM_PATH` to another Chromium/Chrome binary if needed. The runtime falls back to the procedural move set if the JSON files are missing.
 
 **Graphics:** open **GRAPHICS** from the title or pause screen to customize quality, render resolution, effects and textures. Quality sets world detail and crowd/lighting budgets; resolution is **AUTO** (adaptive, capped per tier) or a fixed **50–150%** pixel ratio; effects controls shadows, bloom, point lights and particles; textures controls anisotropic filtering and mipmaps. Changes apply live, persist in `localStorage` (`crimson-lotus-graphics-v1`), and **RESET DEFAULTS** restores AUTO. URL overrides: `?quality=low|medium|high`, `?effects=low|medium|high`, `?textures=low|medium|high`, `?res=50..150|auto`.
 

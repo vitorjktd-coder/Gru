@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="icon" href="data:,">
+  <title>Mocap build</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "/public/vendor/three/three.module.js",
+        "three/addons/": "/public/vendor/three/addons/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <p>Building retargeted combat clips…</p>
+  <script type="module">
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { prepareTemplate } from '/src/character.js';
+    import { retargetMocap, clipsToJSON } from '/src/mocap.js';
+
+    const loader = new GLTFLoader();
+    const load = (url) => new Promise((resolve, reject) => loader.load(url, resolve, undefined, reject));
+
+    window.buildMocap = async () => {
+      const [ual1, ual2, kageGltf, empressGltf] = await Promise.all([
+        load('/tools/mocap-source/ual1.glb'),
+        load('/tools/mocap-source/ual2.glb'),
+        load('/public/models/fighter.glb'),
+        load('/public/models/2b_ready.glb'),
+      ]);
+
+      // The two Universal Animation Library packs share one skeleton and rest
+      // pose, so their clips can be merged and sampled from a single scene.
+      const source = {
+        scene: ual1.scene,
+        clips: [...ual1.animations, ...ual2.animations],
+      };
+
+      const kage = await prepareTemplate(kageGltf, 1.70);
+      const empress = await prepareTemplate(empressGltf, 1.72, {
+        hide: [/^Plane/],
+        attach: [{ match: /^Sword_Edge/, bone: /DEF-spine/i, scale: 0.62 }],
+        measureSkip: /^(Sword|Object00)/,
+      });
+
+      const kageOut = clipsToJSON(retargetMocap(source, kage, 'kage').clips);
+      const empressOut = clipsToJSON(retargetMocap(source, empress, 'empress').clips);
+      return { kage: kageOut, empress: empressOut };
+    };
+
+    window.mocapReady = true;
+  </script>
+</body>
+</html>
