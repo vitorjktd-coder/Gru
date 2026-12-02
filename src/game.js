@@ -122,6 +122,8 @@ export class Game {
     f.dodgeDir = new THREE.Vector3(0, 0, 1);
     f.vel = new THREE.Vector3();
     f.knock = new THREE.Vector3();
+    f.stepDist = 0;
+    f.stepLast = null;
     f.hp = f.maxHp;
     return f;
   }
@@ -192,6 +194,9 @@ export class Game {
     this.slowmo = 0;
     this.trauma = 0;
     this.time = 0;
+    // Drop the previous camera anchor so a fresh run snaps behind the player
+    // instead of sweeping through the model during the first frames.
+    this.camBase = null;
     const p = this.player;
     p.hp = p.maxHp;
     p.meter = 0;
@@ -209,6 +214,8 @@ export class Game {
     p.guardHitT = 0;
     p.vel.set(0, 0, 0);
     p.knock.set(0, 0, 0);
+    p.stepDist = 0;
+    p.stepLast = null;
     p.root.position.set(0, 0, 6.8);
     p.root.scale.setScalar(1);
     p.root.visible = true;
@@ -596,8 +603,32 @@ export class Game {
     }
 
     clampXZ(p.root.position);
+    this.updateFootsteps(dt);
     p.update(dt, this.elapsed);
     this.checkPlayerAttack();
+  }
+
+  updateFootsteps(dt) {
+    const p = this.player;
+    if (!p.stepLast) p.stepLast = p.root.position.clone();
+    const moving = !p.dead && (
+      p.state === 'move' ||
+      (p.state === 'guard' && Math.hypot(this.input.moveX, this.input.moveZ) > 0.08)
+    );
+    if (!moving) {
+      p.stepDist = 0;
+      p.stepLast.copy(p.root.position);
+      return;
+    }
+    const d = Math.hypot(p.root.position.x - p.stepLast.x, p.root.position.z - p.stepLast.z);
+    p.stepLast.copy(p.root.position);
+    p.stepDist += d;
+    const run = this.input.run;
+    const stride = run ? 1.18 : 0.84;
+    if (p.stepDist >= stride) {
+      p.stepDist = 0;
+      this.audio.sfx('step', { power: run ? 1.15 : 0.8 });
+    }
   }
 
   checkPlayerAttack() {

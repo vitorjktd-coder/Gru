@@ -46,7 +46,7 @@ export const CHARACTERS = [
     specialName: 'SHADOW REND',
     specialDesc: 'A void-edged spin that tears a wide circle in the rain.',
     template: 'kage',
-    tint: 0x8a7fb0,
+    tint: 0xffffff,
     glow: 0x7a4dff,
     scale: 1,
     maxHp: 88,

@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
-import { makeGlow } from './textures.js';
 
 const _q = new THREE.Quaternion();
 const _e = new THREE.Euler();
@@ -274,6 +273,51 @@ export function retargetClips(sourceTemplate, targetTemplate, names = null) {
   return out;
 }
 
+// Some Sketchfab exports keep only the body's base-colour map and leave the
+// outfit on clearcoat/normal maps. Without an explicit palette those meshes
+// render pure white, which reads as an unfinished model. These colours give
+// the alternate fighter a deliberate shadow-operative look while preserving
+// the authored normal/roughness detail.
+export const FIGHTER_PALETTES = {
+  kage: {
+    bodymat: { color: 0xf4efff, roughness: 0.74 },
+    hairmat: { color: 0x171320, roughness: 0.34, metalness: 0.08, clearcoat: 0.35, clearcoatRoughness: 0.2 },
+    maskmat: {
+      color: 0x2a2438, roughness: 0.28, metalness: 0.62,
+      clearcoat: 0.9, clearcoatRoughness: 0.12,
+      emissive: 0x1b0d33, emissiveIntensity: 0.32,
+    },
+    hatmat: { color: 0x211a2e, roughness: 0.42, metalness: 0.2 },
+    glovemat: {
+      color: 0x14111c, roughness: 0.4, metalness: 0.3,
+      emissive: 0x59e0e6, emissiveIntensity: 0.07,
+    },
+    shoesmat: { color: 0x0d0c11, roughness: 0.36, metalness: 0.55 },
+    bottommat: { color: 0x1a1626, roughness: 0.64 },
+    topmat: {
+      color: 0x3a2b5c, roughness: 0.48, metalness: 0.12,
+      emissive: 0x12071f, emissiveIntensity: 0.28,
+    },
+  },
+};
+
+function applyMaterialPalette(mat, style) {
+  if (!mat || !style) return;
+  if (style.color !== undefined && mat.color) mat.color.setHex(style.color);
+  if (style.roughness !== undefined) mat.roughness = style.roughness;
+  if (style.metalness !== undefined) mat.metalness = style.metalness;
+  if (style.clearcoat !== undefined && 'clearcoat' in mat) mat.clearcoat = style.clearcoat;
+  if (style.clearcoatRoughness !== undefined && 'clearcoatRoughness' in mat) {
+    mat.clearcoatRoughness = style.clearcoatRoughness;
+  }
+  if (style.emissive !== undefined && mat.emissive) {
+    mat.emissive.setHex(style.emissive);
+    mat.userData.paletteEmissiveIntensity = style.emissiveIntensity ?? 1;
+  }
+  mat.userData.paletteStyled = true;
+  mat.needsUpdate = true;
+}
+
 function makeBlobTexture() {
   const c = document.createElement('canvas');
   c.width = c.height = 128;
@@ -341,14 +385,20 @@ function drawHealth(bar, frac, color = '#ff3158') {
   bar.texture.needsUpdate = true;
 }
 
-export async function prepareTemplate(gltf, targetHeight = 1.72) {
+export async function prepareTemplate(gltf, targetHeight = 1.72, opts = {}) {
   const model = gltf.scene;
+  const palette = opts.palette || null;
   // Hide the baked ground-shadow card that ships with this model.
   model.traverse((o) => {
     if (o.name && /shadow/i.test(o.name)) o.visible = false;
     if (o.isMesh || o.isSkinnedMesh) {
       o.castShadow = true;
       o.receiveShadow = false;
+      const mats = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+      for (const mat of mats) {
+        const style = palette && mat.name ? palette[mat.name.toLowerCase()] : null;
+        if (style) applyMaterialPalette(mat, style);
+      }
       // Enlarge the bind-pose bounds so animation cannot pop out of the frustum.
       if (o.geometry) {
         o.geometry.computeBoundingSphere();
@@ -454,9 +504,10 @@ export class Fighter {
           c.userData.baseEmissive = c.emissive.clone();
           c.userData.baseEmissiveIntensity = c.emissiveIntensity ?? 1;
           c.emissive.multiply(this.glow);
-          c.emissiveIntensity = this.isPlayer ? 0.45 : 0.14;
+          c.emissiveIntensity = c.userData.paletteEmissiveIntensity
+            ?? (this.isPlayer ? 0.45 : 0.14);
         }
-        if (c.roughness !== undefined) c.roughness = Math.max(0.6, c.roughness);
+        if (c.roughness !== undefined && !c.userData.paletteStyled) c.roughness = Math.max(0.6, c.roughness);
         c.envMapIntensity = 0.85;
         c.side = THREE.DoubleSide;
         this.materials.push(c);
@@ -603,7 +654,8 @@ export class Fighter {
           m.emissiveIntensity = 3.4;
         } else {
           m.emissive.copy(m.userData.baseEmissive ?? m.emissive).multiply(this.glow);
-          m.emissiveIntensity = this.isPlayer ? 0.9 : 0.62;
+          m.emissiveIntensity = m.userData.paletteEmissiveIntensity
+            ?? (this.isPlayer ? 0.9 : 0.62);
         }
       }
     }

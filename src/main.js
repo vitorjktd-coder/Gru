@@ -5,7 +5,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { buildWorld } from './world.js';
-import { prepareTemplate, retargetClips } from './character.js';
+import { prepareTemplate, retargetClips, FIGHTER_PALETTES } from './character.js';
 import { Effects } from './effects.js';
 import { AudioEngine } from './audio.js';
 import { UI } from './ui.js';
@@ -380,7 +380,7 @@ async function finishBoot(maiGltf, kageGltf) {
   ui.setLoading(0.66, 'RETARGETING THE SECOND FIGHTER…');
   const [maiTemplate, kageTemplate] = await Promise.all([
     prepareTemplate(maiGltf, 1.72),
-    prepareTemplate(kageGltf, 1.70),
+    prepareTemplate(kageGltf, 1.70, { palette: FIGHTER_PALETTES.kage }),
   ]);
   kageTemplate.clips = retargetClips(maiTemplate, kageTemplate);
   ensureClips(kageTemplate);
@@ -488,6 +488,8 @@ function updateSelectCards() {
     const active = card.dataset.char === entry.id;
     card.classList.toggle('selected', active);
     card.setAttribute('aria-pressed', active ? 'true' : 'false');
+    const badge = card.querySelector('.fighter-card-badge');
+    if (badge) badge.hidden = !active;
   }
   const current = $('select-current');
   if (current) current.textContent = entry.name;

@@ -544,6 +544,11 @@ export class AudioEngine {
         this._noiseBurst({ dur: 0.25, freq: 500, q: 0.8, gain: 0.12, sweep: 1800, pan, wet: 0.1 });
         this._tone({ freq: 160, end: 90, dur: 0.12, gain: 0.035, type: 'sine', pan, wet: 0.06 });
         break;
+      case 'step':
+        // Weighted footfall: a short cloth/rain scuff over a low body thump.
+        this._noiseBurst({ dur: 0.06, freq: 520 + Math.random() * 220, q: 0.8, gain: 0.032 * p, sweep: 150, pan, wet: 0.05 });
+        this._tone({ freq: 92 + Math.random() * 26, end: 48, dur: 0.075, gain: 0.028 * p, type: 'sine', pan, wet: 0.04 });
+        break;
       case 'special':
         this.duckMusic(0.35, 0.95);
         this._riser(0, 0.42, 0.2, pan);

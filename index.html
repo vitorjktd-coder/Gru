@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <title>CRIMSON LOTUS — A Beat 'Em Up</title>
-<meta name="description" content="Crimson Lotus: a real-time 3D night-market beat 'em up starring Mai Shiranui. Five waves, fluid combat, one street." />
+<meta name="description" content="Crimson Lotus: a real-time 3D night-market beat 'em up with three playable fighters. Five waves, fluid combat, one street." />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2309090d'/%3E%3Cpath d='M32 10c8 7 12 14 12 22 0 9-6 16-12 22-6-6-12-13-12-22 0-8 4-15 12-22z' fill='%23e11d48'/%3E%3Cpath d='M32 22c4 4 6 8 6 12 0 5-3 9-6 12-3-3-6-7-6-12 0-4 2-8 6-12z' fill='%23f5c04a'/%3E%3C/svg%3E" />
 <link rel="stylesheet" href="./src/style.css" />
 </head>
@@ -148,6 +148,7 @@
 
     <div id="fighter-grid" class="fighter-grid">
       <button type="button" class="fighter-card selected" data-char="mai" style="--accent:#ff3158;--accent2:#f5c04a" aria-pressed="true">
+        <span class="fighter-card-badge" aria-hidden="true">SELECTED</span>
         <span class="fighter-kanji">舞</span>
         <span class="fighter-card-name">MAI SHIRANUI</span>
         <span class="fighter-card-style">SHIRANUI-RYU</span>
@@ -161,6 +162,7 @@
       </button>
 
       <button type="button" class="fighter-card" data-char="kage" style="--accent:#8e6cff;--accent2:#59e0e6" aria-pressed="false">
+        <span class="fighter-card-badge" aria-hidden="true">SELECTED</span>
         <span class="fighter-kanji">影</span>
         <span class="fighter-card-name">KAGE</span>
         <span class="fighter-card-style">SHADOW ARTS</span>
@@ -174,6 +176,7 @@
       </button>
 
       <button type="button" class="fighter-card" data-char="empress" style="--accent:#f5c04a;--accent2:#e11d48" aria-pressed="false">
+        <span class="fighter-card-badge" aria-hidden="true">SELECTED</span>
         <span class="fighter-kanji">帝</span>
         <span class="fighter-card-name">SHADOW EMPRESS</span>
         <span class="fighter-card-style">SYNDICATE ROYAL</span>
